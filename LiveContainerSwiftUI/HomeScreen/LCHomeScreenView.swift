@@ -64,7 +64,7 @@ struct LCHomeScreenView: View {
         cachedLayout = value.reconciled(available)
     }
     private func identifier(_ app: LCAppModel) -> String { "\(app.bundleIdentifier):\(app.appInfo.relativeBundlePath ?? app.bundleIdentifier)" }
-    private func model(_ id: String) -> LCAppModel? { modelIndex[id] }
+    private func model(_ id: String) -> LCAppModel? { modelIndex[id] ?? apps.first { identifier($0) == id } }
     private func save(_ value: LCHomeLayout) {
         guard let data = try? JSONEncoder().encode(value), let string = String(data: data, encoding: .utf8) else { return }
         cachedLayout = value.reconciled(available)
@@ -288,7 +288,7 @@ struct LCHomeScreenView: View {
         let capacity = columns * rows
         return LCHomeNativeGrid(ids: ids, side: side, columns: columns, rows: rows, spacing: spacing,
             inset: inset, topInset: topInset, page: page, editing: editing, reduceMotion: reduceMotion,
-            enabled: container != nil || folderID == nil, contentToken: apps.map { ObjectIdentifier($0) },
+            enabled: container != nil || folderID == nil, contentToken: available.compactMap { modelIndex[$0] }.map { ObjectIdentifier($0) }, folderToken: layout.folders,
             artwork: { AnyView(tileArtwork($0, side: side)) }, edit: startEditing,
             done: { if editing { finishEditing() } },
             begin: { id in startEditing(); dragOrigin = layout; draggedID = id; reorderTarget = nil; clearHover() },

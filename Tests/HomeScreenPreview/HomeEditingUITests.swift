@@ -53,5 +53,24 @@ final class HomeEditingUITests: XCTestCase {
         XCTAssertFalse(done.waitForExistence(timeout: 1))
         XCTAssertEqual(removes.count, 0)
         XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        app.buttons["lifecontainer.openSideStore"].tap()
+        XCTAssertEqual(app.staticTexts["fixture.sideStoreTaps"].label, "1")
+        app.buttons["fixture.addApp"].tap()
+        let added = app.buttons["lifecontainer.appIcon.org.example.added"]
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.75)).press(forDuration: 0.7)
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        app.buttons["lifecontainer.remove.org.example.added"].tap()
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: added)
+        waitForExpectations(timeout: 10)
+        let source = app.buttons["lifecontainer.appIcon.org.example.gesture.0"]
+        let target = app.buttons["lifecontainer.appIcon.org.example.gesture.1"]
+        let before = source.frame
+        source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.8, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4)))
+        let moved = NSPredicate { _, _ in abs(source.frame.midX - before.midX) > 30 || abs(source.frame.midY - before.midY) > 30 }
+        expectation(for: moved, evaluatedWith: source)
+        waitForExpectations(timeout: 8)
+        done.tap()
     }
 }

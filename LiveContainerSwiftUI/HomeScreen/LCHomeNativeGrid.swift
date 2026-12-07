@@ -17,6 +17,7 @@ struct LCHomeNativeGrid: UIViewControllerRepresentable {
     var reduceMotion: Bool
     var enabled = true
     var contentToken: [ObjectIdentifier]
+    var folderToken: [LCHomeLayout.Folder]
     var artwork: (String) -> AnyView
     var edit: () -> Void
     var done: () -> Void
@@ -78,6 +79,17 @@ final class LCHomePageLayout: UICollectionViewLayout {
 private final class LCHomeGridCell: UICollectionViewCell {
     var host: UIHostingController<AnyView>?
     var itemID = ""
+    private let ring = CALayer()
+    func folderTarget(_ active: Bool, side: CGFloat) {
+        if ring.superlayer == nil { contentView.layer.addSublayer(ring) }
+        ring.frame = CGRect(x: (bounds.width - side) / 2 - 4, y: -4, width: side + 8, height: side + 8)
+        ring.cornerRadius = side * 0.235 + 4
+        ring.borderColor = tintColor.cgColor; ring.borderWidth = 2
+        ring.opacity = active ? 1 : 0
+        UIView.animate(withDuration: 0.16, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+            self.transform = active ? CGAffineTransform(scaleX: 1.06, y: 1.06) : .identity
+        }
+    }
     func install(_ content: AnyView, id: String, owner: UIViewController) {
         itemID = id
         if let host { host.rootView = content; return }
@@ -105,7 +117,7 @@ private final class LCHomeGridCell: UICollectionViewCell {
     }
     override func prepareForReuse() {
         super.prepareForReuse()
-        jiggle(false); alpha = 1; transform = .identity
+        jiggle(false); ring.opacity = 0; alpha = 1; contentView.alpha = 1; transform = .identity
     }
     deinit { host?.willMove(toParent: nil); host?.view.removeFromSuperview(); host?.removeFromParent() }
 }
@@ -117,6 +129,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
     private var configuration: LCHomeNativeGrid?
     private var ids: [String] = []
     private var token: [ObjectIdentifier] = []
+    private var folders: [LCHomeLayout.Folder] = []
     private var signature = ""
     private var inserted = Set<String>()
     private var activeID: String?
@@ -159,21 +172,22 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
         let nextSignature = "\(next.side):\(next.editing):\(next.reduceMotion):\(traitCollection.userInterfaceStyle.rawValue)"
         let refresh = signature != nextSignature || token != next.contentToken
         let relayout = layout.side != next.side || layout.columns != next.columns || layout.rows != next.rows || layout.spacing != next.spacing || layout.inset != next.inset || layout.topInset != next.topInset
-        configuration = next; signature = nextSignature; token = next.contentToken
+        let folderRefresh = folders != next.folderToken
+        configuration = next; signature = nextSignature; token = next.contentToken; folders = next.folderToken
         layout.side = next.side; layout.columns = max(1, next.columns); layout.rows = max(1, next.rows)
         layout.spacing = next.spacing; layout.inset = next.inset; layout.topInset = next.topInset
         grid.isUserInteractionEnabled = next.enabled
         if ids != next.ids {
-            inserted = ids.isEmpty ? [] : Set(next.ids).subtracting(ids)
+            inserted = Set(next.ids).subtracting(ids)
             ids = next.ids
             var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
             snapshot.appendSections([0]); snapshot.appendItems(ids)
             dataSource.apply(snapshot, animatingDifferences: !next.reduceMotion && grid.window != nil)
         }
         if relayout { layout.invalidateLayout() }
-        if refresh {
+        if refresh || folderRefresh {
             for case let cell as LCHomeGridCell in grid.visibleCells {
-                guard ids.contains(cell.itemID) else { continue }
+                guard ids.contains(cell.itemID), refresh || cell.itemID.hasPrefix("folder:") else { continue }
                 cell.install(AnyView(next.artwork(cell.itemID).id(cell.itemID)), id: cell.itemID, owner: self)
                 cell.jiggle(next.editing && !next.reduceMotion && activeID != cell.itemID)
             }
@@ -185,6 +199,14 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
             }
         }
     }
+    #if DEBUG
+    func previewRemoval(_ bundleID: String) async {
+        guard UserDefaults.standard.bool(forKey: "LCOSHomeGestureTests"),
+              let cell = grid.visibleCells.compactMap({ $0 as? LCHomeGridCell }).first(where: { $0.itemID.hasPrefix(bundleID + ":") }),
+              let snapshot = LCHomeDustAnimator.capture(cell.contentView) else { return }
+        await LCHomeDustAnimator.dissolve(snapshot, hiding: cell.contentView)
+    }
+    #endif
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if lastSize != grid.bounds.size {
@@ -250,6 +272,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
     func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: UIDragSession) {
         if let id = activeID, activated { configuration?.end(id) }
         activeID = nil; activated = false; activeOwner = nil; lastHover = nil
+        for case let cell as LCHomeGridCell in grid.visibleCells { cell.folderTarget(false, side: configuration?.side ?? 62) }
     }
     func collectionView(_ collectionView: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool { true }
     func collectionView(_ collectionView: UICollectionView, dragPreviewParametersForItemAt indexPath: IndexPath) -> UIDragPreviewParameters? {
@@ -269,7 +292,12 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
            let frame = layout.layoutAttributesForItem(at: destination)?.frame {
             let center = abs(point.x - frame.midX) < (configuration?.side ?? 62) * 0.25 && point.y < frame.minY + (configuration?.side ?? 62)
             let key = target + (center ? ":folder" : ":move")
-            if key != lastHover { lastHover = key; configuration?.hover(source, target, center) }
+            if key != lastHover {
+                lastHover = key
+                for case let cell as LCHomeGridCell in grid.visibleCells { cell.folderTarget(center && cell.itemID == target, side: configuration?.side ?? 62) }
+                UISelectionFeedbackGenerator().selectionChanged()
+                configuration?.hover(source, target, center)
+            }
         }
         return UICollectionViewDropProposal(operation: .move, intent: .insertAtDestinationIndexPath)
     }
@@ -283,5 +311,6 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
             for item in coordinator.items { coordinator.drop(item.dragItem, toItemAt: destination) }
         }
         activeID = nil; activated = false; lastHover = nil
+        for case let cell as LCHomeGridCell in grid.visibleCells { cell.folderTarget(false, side: configuration?.side ?? 62) }
     }
 }

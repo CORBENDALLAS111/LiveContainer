@@ -44,7 +44,7 @@ struct LCAppBanner: View {
     var isDocked = false
     var onToggleDock: (() -> Void)?
     var body: some View {
-        LCHomeIconArtwork(model: appModel, darkIcon: false, side: iconSide, showLabel: showLabel, launch: {}, remove: homeEditing ? {} : nil)
+        LCHomeIconArtwork(model: appModel, darkIcon: false, side: iconSide, showLabel: showLabel, launch: {}, remove: homeEditing ? { NotificationCenter.default.post(name: Notification.Name("FixtureRemoveApp"), object: appModel.bundleIdentifier) } : nil)
             .contextMenu { Button("Fixture action") {} }
     }
 }
@@ -70,6 +70,7 @@ struct PreviewDelegate: LCAppBannerDelegate {}
 struct PreviewHost: App {
     @StateObject private var shared = SharedModel()
     @State private var jiggleCount = 0
+    @State private var sideStoreTaps = 0
     @State private var blankTrace = ""
     init() {
         // SwiftUI AppStorage may not observe the launch-argument defaults domain.
@@ -81,7 +82,7 @@ struct PreviewHost: App {
             for (key, value) in values { UserDefaults.standard.set(value, forKey: key) }
         }
     }
-    private let apps: [LCAppModel] = {
+    @State private var apps: [LCAppModel] = {
         if UserDefaults.standard.bool(forKey: "LCOSHomeGestureTests") {
             // Native UI tests begin in normal mode and enter editing through real gestures.
             let directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Applications")
@@ -106,11 +107,18 @@ struct PreviewHost: App {
     var body: some Scene {
         WindowGroup {
             LCHomeScreenView(apps: apps, delegate: PreviewDelegate(), importing: false, installProgress: 0,
-                             importIPA: {}, importURL: {}, openLink: {}, openSideStore: nil)
+                             importIPA: {}, importURL: {}, openLink: {}, openSideStore: { sideStoreTaps += 1 })
                 .environmentObject(shared)
                 .overlay(alignment: .bottomLeading) {
                     if UserDefaults.standard.bool(forKey: "LCOSHomeGestureTests") {
                         VStack(alignment: .leading) {
+                        HStack {
+                            Text("\(sideStoreTaps)").accessibilityIdentifier("fixture.sideStoreTaps")
+                            Button("Add App") {
+                                let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Applications/Added.app")
+                                apps.append(LCAppModel(url: url, info: ["CFBundleIdentifier": "org.example.added", "CFBundleDisplayName": "New App"]))
+                            }.accessibilityIdentifier("fixture.addApp")
+                        }
                         Text(blankTrace).font(.caption2).accessibilityIdentifier("fixture.blankTrace")
                         Text("\(jiggleCount)").font(.caption2)
                             .accessibilityIdentifier("fixture.jiggleCount")
@@ -124,6 +132,18 @@ struct PreviewHost: App {
                                     .flatMap(\.windows).reduce(0) { $0 + count($1) }
                             }
                         }
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: Notification.Name("FixtureRemoveApp"))) { notification in
+                    guard let id = notification.object as? String else { return }
+                    Task { @MainActor in
+                        func grid(_ controller: UIViewController) -> LCHomeGridController? {
+                            if let value = controller as? LCHomeGridController { return value }
+                            return controller.children.compactMap { grid($0) }.first
+                        }
+                        if let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first?.rootViewController,
+                           let desktop = grid(root) { await desktop.previewRemoval(id) }
+                        apps.removeAll { $0.bundleIdentifier == id }
                     }
                 }
                 .task {
