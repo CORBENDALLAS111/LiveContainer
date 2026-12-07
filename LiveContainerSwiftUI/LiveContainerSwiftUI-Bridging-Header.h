@@ -11,11 +11,11 @@
 #include "Utilities/LCUtils.h"
 #include "Utilities/unarchive.h"
 #include "PackageManager/ArchiveBridge/LCArchive.h"
-#include "../MultitaskSupport/AppSceneViewController.h"
-#include "../MultitaskSupport/DecoratedAppSceneViewController.h"
-#include "../MultitaskSupport/LCStatusBarManager.h"
-#include "../MultitaskSupport/PiPManager.h"
-#include "../MultitaskSupport/VirtualWindowsHostView.h"
+#include "MultitaskSupport/AppSceneViewController.h"
+#include "MultitaskSupport/DecoratedAppSceneViewController.h"
+#include "MultitaskSupport/LCStatusBarManager.h"
+#include "MultitaskSupport/PiPManager.h"
+#include "MultitaskSupport/VirtualWindowsHostView.h"
 #include "../LiveContainer/FoundationPrivate.h"
 
 #endif /* LiveContainerSwiftUI_Bridging_Header_h_h */

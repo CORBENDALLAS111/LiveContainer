@@ -202,9 +202,9 @@ struct LCDebPackageView: View {
             _ = try await store.install(plan, targetBundle: app.bundleIdentifier) { stage in
                 let binaries = names.map { stage.appendingPathComponent($0) }
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    LCUtils.signFilesWithZSign(with: binaries) { success, error in
+                    LCUtils.signFiles(with: binaries) { success, error in
                         if success { continuation.resume() }
-                        else { continuation.resume(throwing: error ?? PackageFailure.invalid("ZSign failed without an error")) }
+                        else { continuation.resume(throwing: error ?? PackageFailure.invalid("Signing failed without an error")) }
                     }
                 }
                 for binary in binaries {

@@ -11,3 +11,4 @@ apps_nightly.json
 .swiftpm/
 artifacts/
 __pycache__/
+Dependencies/OpenSSL.xcframework
