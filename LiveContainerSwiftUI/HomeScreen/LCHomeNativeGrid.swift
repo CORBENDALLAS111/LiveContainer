@@ -141,6 +141,14 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
     private var edgeDirection = 0
     private var edgePaging: Task<Void, Never>?
     private var lastSize = CGSize.zero
+    private func trace(_ value: String) {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "LCOSHomeGestureTests") {
+            let old = UserDefaults.standard.string(forKey: "LCOSBlankTrace") ?? ""
+            UserDefaults.standard.set(String((old + " | " + value).suffix(1800)), forKey: "LCOSBlankTrace")
+        }
+        #endif
+    }
     private lazy var blankPress: UILongPressGestureRecognizer = {
         let gesture = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
         gesture.minimumPressDuration = 0.45; gesture.allowableMovement = 10; gesture.delegate = self
@@ -264,6 +272,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
     }
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
+        trace("items:\(indexPath.item)")
         guard let id = dataSource.itemIdentifier(for: indexPath) else { return [] }
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: "org.livecontainer.desktop-app", visibility: .ownProcess) { completion in completion(Data(id.utf8), nil); return nil }
@@ -271,6 +280,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
         return [item]
     }
     func collectionView(_ collectionView: UICollectionView, dragSessionWillBegin session: UIDragSession) {
+        trace("lift")
         activeID = session.items.first?.localObject as? String
         activeOwner = self; liftPoint = session.location(in: grid); activated = false
     }
@@ -294,6 +304,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
         let visibleX = point.x - grid.contentOffset.x
         updateEdgePaging(visibleX < 28 ? -1 : (visibleX > grid.bounds.width - 28 ? 1 : 0))
         if !activated, activeID == source, hypot(point.x - liftPoint.x, point.y - liftPoint.y) > 8 {
+            trace("activate")
             activated = true; configuration?.begin(source)
         }
         if let destination, let target = dataSource.itemIdentifier(for: destination), target != source,
@@ -302,6 +313,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
             let key = target + (center ? ":folder" : ":move")
             if key != lastHover {
                 lastHover = key
+                trace("hover:\(target):\(center)")
                 for case let cell as LCHomeGridCell in grid.visibleCells { cell.folderTarget(center && cell.itemID == target, side: configuration?.side ?? 62) }
                 UISelectionFeedbackGenerator().selectionChanged()
                 configuration?.hover(source, target, center)
@@ -343,6 +355,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
         stopEdgePaging(); clearDropHover()
     }
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
+        trace("drop:\(coordinator.destinationIndexPath?.item ?? -1)")
         stopEdgePaging()
         if let target = coordinator.destinationIndexPath.flatMap({ dataSource.itemIdentifier(for: $0) }) {
             configuration?.drop(target)

@@ -44,8 +44,12 @@ struct LCAppBanner: View {
     var isDocked = false
     var onToggleDock: (() -> Void)?
     var body: some View {
+        // Match LCAppBannerViewController: editing disables its context menu.
+        if homeEditing { artwork }
+        else { artwork.contextMenu { Button("Fixture action") {} } }
+    }
+    private var artwork: some View {
         LCHomeIconArtwork(model: appModel, darkIcon: false, side: iconSide, showLabel: showLabel, launch: {}, remove: homeEditing ? { NotificationCenter.default.post(name: Notification.Name("FixtureRemoveApp"), object: appModel.bundleIdentifier) } : nil)
-            .contextMenu { Button("Fixture action") {} }
     }
 }
 final class BuiltInSideStoreAppInfo {

@@ -1,6 +1,23 @@
 import XCTest
 
 final class HomeEditingUITests: XCTestCase {
+    func testNativeDragReorders() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-LCOSHomeGestureTests", "YES", "-LCOSPreviewEnabled", "NO", "-AppleLanguages", "(en)"]
+        app.launch()
+        let source = app.buttons["lifecontainer.appIcon.org.example.gesture.0"]
+        XCTAssertTrue(source.waitForExistence(timeout: 20))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.75)).press(forDuration: 0.7)
+        XCTAssertTrue(app.buttons["lifecontainer.editDone"].waitForExistence(timeout: 5))
+        let target = app.buttons["lifecontainer.appIcon.org.example.gesture.1"]
+        let before = source.frame
+        source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.5, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4)))
+        print("DRAG TRACE", app.staticTexts["fixture.blankTrace"].label)
+        let moved = NSPredicate { _, _ in abs(source.frame.midX - before.midX) > 30 || abs(source.frame.midY - before.midY) > 30 }
+        expectation(for: moved, evaluatedWith: source)
+        waitForExpectations(timeout: 8)
+    }
     func testBlankSpaceAndGridGapEnterEditing() {
         continueAfterFailure = false
         let app = XCUIApplication()
@@ -68,6 +85,7 @@ final class HomeEditingUITests: XCTestCase {
         let target = app.buttons["lifecontainer.appIcon.org.example.gesture.1"]
         let before = source.frame
         source.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.8, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.4)))
+        print("DRAG TRACE", app.staticTexts["fixture.blankTrace"].label)
         let moved = NSPredicate { _, _ in abs(source.frame.midX - before.midX) > 30 || abs(source.frame.midY - before.midY) > 30 }
         expectation(for: moved, evaluatedWith: source)
         waitForExpectations(timeout: 8)
