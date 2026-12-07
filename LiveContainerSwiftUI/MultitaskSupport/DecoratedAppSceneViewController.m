@@ -15,6 +15,8 @@
 @property(nonatomic) CGRect originalFrame;
 @property(nonatomic) UIBarButtonItem *maximizeButton;
 @property(nonatomic) bool isAppTerminationRequested;
+@property(nonatomic) UITapGestureRecognizer *workspaceCloseGesture;
+@property(nonatomic) BOOL removingWindow;
 @end
 
 @implementation DecoratedAppSceneViewController
@@ -27,9 +29,10 @@
     _dataUUID = dataUUID;
     _scaleRatio = 1.0;
     _isMaximized = [NSUserDefaults.lcUserDefaults boolForKey:@"LCLaunchMultitaskMaximized"];
-    _appSceneVC = [[AppSceneViewController alloc] initWithBundleId:bundleId dataUUID:dataUUID delegate:self];
+    _appSceneVC = [[AppSceneViewController alloc] initWithBundleId:bundleId dataUUID:dataUUID delegate:self nativeWindow:NO];
     self.title = windowName;
     [self setupDecoratedView];
+    [self didMoveToParentViewController:rootVC];
     
     [MultitaskDockManager.shared addRunningApp:windowName appUUID:dataUUID view:self.view];
     
@@ -41,31 +44,39 @@
             [MultitaskDockManager.shared.windowHostingView arrangeWorkspace:mode];
         }]];
     }
-    NSArray *menuItems = @[
+    __weak typeof(self) weakSelf = self;
+    NSMutableArray *menuItems = [NSMutableArray arrayWithArray:@[
         [UIMenu menuWithTitle:@"life.workspace.title".loc children:arrangements],
         [UIAction actionWithTitle:@"lc.multitask.copyPid".loc image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction * _Nonnull action) {
-            UIPasteboard.generalPasteboard.string = @(self.appSceneVC.pid).stringValue;
+            UIPasteboard.generalPasteboard.string = @(weakSelf.appSceneVC.pid).stringValue;
         }],
         [UIAction actionWithTitle:@"lc.multitask.enablePip".loc image:[UIImage systemImageNamed:@"pip.enter"] identifier:nil handler:^(UIAction * _Nonnull action) {
-            if ([PiPManager.shared isPiPWithVC:self.appSceneVC]) {
+            if ([PiPManager.shared isPiPWithVC:weakSelf.appSceneVC]) {
                 [PiPManager.shared stopPiP];
             } else {
-                [PiPManager.shared startPiPWithVC:self.appSceneVC];
+                [PiPManager.shared startPiPWithVC:weakSelf.appSceneVC];
             }
         }],
         [UICustomViewMenuElement elementWithViewProvider:^UIView *(UICustomViewMenuElement *element) {
-            return [self scaleSliderViewWithTitle:@"lc.multitask.scale".loc min:0.5 max:2.0 value:self.scaleRatio stepInterval:0.01];
+            return [weakSelf scaleSliderViewWithTitle:@"lc.multitask.scale".loc min:0.5 max:2.0 value:weakSelf.scaleRatio stepInterval:0.01];
         }]
-    ];
+    ]];
     
 
-    __weak typeof(self) weakSelf = self;
     [self.navigationItem setTitleMenuProvider:^UIMenu *(NSArray<UIMenuElement *> *suggestedActions){
         if(!weakSelf.appSceneVC.isAppRunning) {
             return [UIMenu menuWithTitle:NSLocalizedString(@"lc.multitaskAppWindow.appTerminated", nil) children:@[]];
         } else {
             NSString *pidText = [NSString stringWithFormat:@"PID: %d", weakSelf.pid];
-            return [UIMenu menuWithTitle:pidText children:menuItems];
+            NSMutableArray *actions = menuItems.mutableCopy;
+            VirtualWindowsHostView *host = MultitaskDockManager.shared.windowHostingView;
+            NSDictionary *snapshot = [host workspaceSnapshot];
+            if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad && snapshot.count) {
+                [actions insertObject:[UIAction actionWithTitle:@"life.workspace.saveCurrent".loc image:[UIImage systemImageNamed:@"bookmark"] identifier:nil handler:^(__kindof UIAction *action) {
+                    [LifeWorkspaceController promptToSaveSnapshot:snapshot from:weakSelf];
+                }] atIndex:0];
+            }
+            return [UIMenu menuWithTitle:pidText children:actions];
         }
     }];
     
@@ -169,18 +180,28 @@
     self.view.layer.borderWidth = _isMaximized ? 0.0 : 1.0;
     self.view.layer.borderColor = UIColor.secondarySystemBackgroundColor.CGColor;
     
-    [self addChildViewController:_appSceneVC];
-    [self.view insertSubview:_appSceneVC.view atIndex:0];
-    _appSceneVC.view.translatesAutoresizingMaskIntoConstraints = NO;
-    
-    [self updateVerticalConstraints];
-    [NSLayoutConstraint activateConstraints:@[
-        [_appSceneVC.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [_appSceneVC.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
-    ]];
+    if (_appSceneVC) {
+        [self addChildViewController:_appSceneVC];
+        [self.view insertSubview:_appSceneVC.view atIndex:0];
+        _appSceneVC.view.translatesAutoresizingMaskIntoConstraints = NO;
+        [self updateVerticalConstraints];
+        [NSLayoutConstraint activateConstraints:@[
+            [_appSceneVC.view.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [_appSceneVC.view.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor]
+        ]];
+        [_appSceneVC didMoveToParentViewController:self];
+    }
     
     
     NSUserDefaults *defaults = NSUserDefaults.lcSharedDefaults;
+    if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+        self.workspaceCloseGesture = [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(workspaceCloseTapped:)];
+        self.workspaceCloseGesture.numberOfTouchesRequired = 4;
+        self.workspaceCloseGesture.numberOfTapsRequired = 2;
+        self.workspaceCloseGesture.enabled = [defaults boolForKey:@"LifeWorkspaceCloseGesture"];
+        [self.view addGestureRecognizer:self.workspaceCloseGesture];
+        [defaults addObserver:self forKeyPath:@"LifeWorkspaceCloseGesture" options:NSKeyValueObservingOptionNew context:NULL];
+    }
 
     [defaults addObserver:self forKeyPath:@"LCMultitaskBottomWindowBar" options:NSKeyValueObservingOptionNew context:NULL];
     [self updateOriginalFrame];
@@ -249,12 +270,20 @@
 }
 
 - (void)closeWindow {
+    if (_isAppTerminationRequested) return;
+    [MultitaskDockManager.shared.windowHostingView rememberWorkspace];
     _isAppTerminationRequested = true;
     if([_appSceneVC isAppRunning]) {
         [_appSceneVC terminate];
     } else {
         [self appSceneVCAppDidExit:self.appSceneVC];
     }
+}
+
+- (void)workspaceCloseTapped:(UITapGestureRecognizer *)gesture {
+    if (gesture.state != UIGestureRecognizerStateRecognized || !self.appSceneVC.isAppRunning) return;
+    [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft].impactOccurred;
+    [self closeWindow];
 }
 
 - (void)minimizeWindow {
@@ -338,15 +367,21 @@
     BOOL skipTerminationScreen = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCSkipTerminatedScreen"];
     BOOL isManual = _isAppTerminationRequested;
     if(isManual || skipTerminationScreen) {
+        if (self.removingWindow) return;
+        self.removingWindow = YES;
         
         MultitaskDockManager *dock = [MultitaskDockManager shared];
         [dock removeRunningApp:self.dataUUID];
         
-        self.view.layer.masksToBounds = NO;
-        [UIView transitionWithView:self.view duration:0.4 options:UIViewAnimationOptionTransitionCurlUp animations:^{
-            self.view.hidden = YES;
+        [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0.14 : 0.23 delay:0
+                            options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:^{
+            self.view.alpha = 0;
+            if (!UIAccessibilityIsReduceMotionEnabled()) self.view.transform = CGAffineTransformMakeScale(0.94, 0.94);
         } completion:^(BOOL b){
+            [self willMoveToParentViewController:nil];
             [self.view removeFromSuperview];
+            [self removeFromParentViewController];
+            [dock.windowHostingView workspaceGuestDidClose:vc.dataUUID];
         }];
         
         if(skipTerminationScreen) {
@@ -365,7 +400,14 @@
 
 - (void)appSceneVC:(AppSceneViewController*)vc didInitializeWithError:(NSError *)error {
     dispatch_async(dispatch_get_main_queue(), ^{
+        void (^callback)(NSNumber *, NSError *) = self.pidAvailableHandler;
+        self.pidAvailableHandler = nil;
         if(error) {
+            if (callback) {
+                callback(nil, error);
+                [self closeWindow];
+                return;
+            }
             [vc appTerminationCleanUp];
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"lc.common.error".loc message:error.localizedDescription preferredStyle:UIAlertControllerStyleAlert];
             [alert addAction:[UIAlertAction actionWithTitle:@"lc.common.ok".loc style:UIAlertActionStyleCancel handler:nil]];
@@ -376,9 +418,8 @@
         } else {
             self.pid = vc.pid;
             [self updateOriginalFrame];
-            if (self.pidAvailableHandler) {
-                self.pidAvailableHandler(@(self.pid), nil);
-            }
+            if (callback) callback(@(self.pid), nil);
+            [MultitaskDockManager.shared.windowHostingView rememberWorkspace];
         }
     });
 }
@@ -447,6 +488,10 @@
 
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if ([keyPath isEqualToString:@"LifeWorkspaceCloseGesture"]) {
+        self.workspaceCloseGesture.enabled = [change[NSKeyValueChangeNewKey] boolValue];
+        return;
+    }
     [self.view layoutIfNeeded];
     [UIView animateWithDuration:0.3 animations:^{
         BOOL bottomWindowBar = [change[NSKeyValueChangeNewKey] boolValue];
@@ -470,6 +515,11 @@
         }
         [self.view layoutIfNeeded];
     }];
+}
+
+- (void)dealloc {
+    [NSUserDefaults.lcSharedDefaults removeObserver:self forKeyPath:@"LCMultitaskBottomWindowBar"];
+    if (self.workspaceCloseGesture) [NSUserDefaults.lcSharedDefaults removeObserver:self forKeyPath:@"LifeWorkspaceCloseGesture"];
 }
 
 - (void)moveWindow:(UIPanGestureRecognizer*)sender {
@@ -503,6 +553,7 @@
 }
 
 - (void)updateVerticalConstraints {
+    if (!self.appSceneVC) return;
     [self.view layoutIfNeeded];
     [UIView animateWithDuration:0.3 animations:^{
         BOOL bottomWindowBar = [NSUserDefaults.lcSharedDefaults boolForKey:@"LCMultitaskBottomWindowBar"];

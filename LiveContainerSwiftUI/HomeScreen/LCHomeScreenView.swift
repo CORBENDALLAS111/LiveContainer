@@ -10,6 +10,7 @@ struct LCHomeScreenView: View {
     let importURL: () -> Void
     let openLink: () -> Void
     let openSideStore: (() -> Void)?
+    var workspaceShelf: (() -> AnyView)? = nil
     @EnvironmentObject private var shared: SharedModel
     @Environment(\.colorScheme) private var scheme
     @Environment(\.sizeCategory) private var sizeCategory
@@ -94,6 +95,7 @@ struct LCHomeScreenView: View {
                     .contentShape(Rectangle()).onLongPressGesture { startEditing() }
                 VStack(spacing: 8) {
                     header
+                    if !editing && !searching, let workspaceShelf { workspaceShelf() }
                     if searching { searchField }
                     if importing { ProgressView(value: Double(installProgress)).padding(.horizontal, 24) }
                     if apps.isEmpty { emptyState }

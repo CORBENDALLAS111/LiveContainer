@@ -228,9 +228,17 @@ class LCAppModel: ObservableObject, Hashable {
     }
     
     // You should let LCAppModel.runApp to decide whether to run in multitask mode, but you may override the multitask parameter if necessary
-    func runApp(multitask: Bool? = nil, containerFolderName : String? = nil, bundleIdOverride : String? = nil, urlStr : String? = nil, forceJIT: Bool? = nil, automationID: String? = nil) async throws{
+    func runApp(multitask: Bool? = nil, containerFolderName : String? = nil, bundleIdOverride : String? = nil, urlStr : String? = nil, forceJIT: Bool? = nil, automationID: String? = nil, inWorkspace: Bool = false) async throws{
         if isAppRunning {
+            if inWorkspace { throw "life.workspace.busy".loc }
             return
+        }
+        if inWorkspace {
+            guard #available(iOS 16.0, *), appInfo.defaultClassicMode == 0, !appInfo.is32bit,
+                  !appInfo.isLocked, !appInfo.isHidden else { throw "life.workspace.incompatible".loc }
+            if let containerFolderName, !uiContainers.contains(where: { $0.folderName == containerFolderName }) {
+                throw "life.workspace.missingContainer".loc
+            }
         }
         
         if uiContainers.isEmpty {
@@ -261,7 +269,10 @@ class LCAppModel: ObservableObject, Hashable {
         
         if MultitaskManager.isMultitasking() || multitask,
            let currentDataFolder {
-            if await bringExistingMultitaskWindowIfNeeded(dataUUID: currentDataFolder, urlScheme: urlStr) {
+            if inWorkspace && MultitaskManager.isUsing(container: currentDataFolder) {
+                throw "life.workspace.containerBusy".loc
+            }
+            if !inWorkspace, await bringExistingMultitaskWindowIfNeeded(dataUUID: currentDataFolder, urlScheme: urlStr) {
                 return
             }
             
@@ -277,6 +288,7 @@ class LCAppModel: ObservableObject, Hashable {
             let fn = uiSelectedContainer?.folderName,
             var runningLC = LCSharedUtils.getContainerUsingLCScheme(withFolderName: fn)
         {
+            if inWorkspace { throw "life.workspace.containerBusy".loc }
             runningLC = (runningLC as NSString).deletingPathExtension
             
             var openURLComp = URLComponents()
@@ -372,7 +384,7 @@ class LCAppModel: ObservableObject, Hashable {
         if jitNeeded {
             if multitask, #available(iOS 17.4, *) {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                    LCUtils.launchMultitaskGuestApp(appInfo.displayName()) { pidNumber, error in
+                    LCUtils.launchMultitaskGuestApp(appInfo.displayName(), forceVirtual: inWorkspace) { pidNumber, error in
                         if let error {
                             continuation.resume(throwing: error)
                             return
@@ -392,6 +404,7 @@ class LCAppModel: ObservableObject, Hashable {
                     }
                 }
             } else {
+                if inWorkspace { throw "life.workspace.incompatible".loc }
                 // Non-multitask JIT flow remains unchanged
                 if let scriptData = jitLaunchScriptJs, !scriptData.isEmpty {
                     await delegate?.jitLaunch(withScript: scriptData, appName: self.appInfo.displayName(), classicMode: classicMode)
@@ -400,7 +413,16 @@ class LCAppModel: ObservableObject, Hashable {
                 }
             }
         } else if multitask, #available(iOS 16.0, *) {
-            try await LCUtils.launchMultitaskGuestApp(appInfo.displayName())
+            if inWorkspace {
+                try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                    LCUtils.launchMultitaskGuestApp(appInfo.displayName(), forceVirtual: true) { _, error in
+                        if let error { continuation.resume(throwing: error) }
+                        else { continuation.resume() }
+                    }
+                }
+            } else {
+                try await LCUtils.launchMultitaskGuestApp(appInfo.displayName())
+            }
         } else {
             if #available(iOS 26.0, *), FileManager.default.fileExists(atPath: "\(appInfo.bundlePath()!)/Frameworks/MetalANGLE.framework/MetalANGLE") {
                 let fileContents = "\(appInfo.bundlePath()!)/Frameworks/MetalANGLE.framework/MetalANGLE".data(using: .utf8)

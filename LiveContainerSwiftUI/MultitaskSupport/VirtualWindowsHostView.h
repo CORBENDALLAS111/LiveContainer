@@ -12,6 +12,14 @@ API_AVAILABLE(ios(16.0))
 @property(nonatomic) NSInteger workspaceMode;
 - (void)arrangeWorkspace:(NSInteger)mode;
 - (void)workspaceWindowsChanged;
+- (void)workspaceGuestDidClose:(nullable NSString *)container;
 - (void)activateWorkspaceWindow:(UIView *)view;
+- (NSDictionary *)workspaceSnapshot;
+- (void)beginSavedWorkspaceWithMode:(NSInteger)mode fraction:(CGFloat)fraction secondary:(CGFloat)secondary panes:(NSArray<NSDictionary *> *)panes NS_SWIFT_NAME(beginSavedWorkspace(mode:fraction:secondary:panes:));
+- (void)finishSavedWorkspace;
+- (void)revealSavedWorkspace;
+- (void)prepareWorkspaceGuestView:(UIView *)view;
+- (BOOL)containsWorkspaceWindowForBundle:(NSString *)bundle container:(nullable NSString *)container NS_SWIFT_NAME(containsWorkspaceWindow(bundle:container:));
+- (void)rememberWorkspace;
 - (BOOL)handleStatusBarTapAction:(UIAction *)action;
 @end

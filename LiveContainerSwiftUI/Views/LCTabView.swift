@@ -88,6 +88,11 @@ struct LCTabView: View {
         .onOpenURL { url in
             dispatchURL(url: url)
         }
+        .onChange(of: scenePhase) { phase in
+            if #available(iOS 16.0, *), UIDevice.current.userInterfaceIdiom == .pad, phase == .background {
+                MultitaskDockManager.shared.windowHostingView.rememberWorkspace()
+            }
+        }
     }
 
     private var tabContent: some View {
@@ -141,7 +146,7 @@ struct LCTabView: View {
             }
 
             switch host {
-            case "livecontainer-launch", "install", "open-web-page", "open-url":
+            case "livecontainer-launch", "install", "open-web-page", "open-url", "open-workspace":
                 sharedModel.selectedTab = .apps
             case "certificate":
                 sharedModel.selectedTab = .settings

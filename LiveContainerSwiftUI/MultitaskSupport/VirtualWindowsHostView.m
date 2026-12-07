@@ -9,6 +9,13 @@
 @property(nonatomic) NSArray<UIView *> *dividers;
 @property(nonatomic) BOOL applyingLayout;
 @property(nonatomic) NSMutableArray<NSString *> *windowOrder;
+@property(nonatomic, nullable) NSArray<NSDictionary *> *savedPanes;
+@property(nonatomic) BOOL openingWorkspace;
+@property(nonatomic) BOOL revealedWorkspace;
+@property(nonatomic) NSInteger priorMode;
+@property(nonatomic) CGFloat priorFraction, priorSecondary;
+@property(nonatomic, nullable) NSArray<NSDictionary *> *priorPanes;
+@property(nonatomic) BOOL preservingClosedWorkspace;
 @end
 @implementation VirtualWindowsHostView
 - (instancetype)init {
@@ -52,6 +59,9 @@
     return windows;
 }
 - (void)activateWorkspaceWindow:(UIView *)view {
+    if (self.openingWorkspace) return;
+    self.preservingClosedWorkspace = NO;
+    self.savedPanes = nil;
     if ([view._viewDelegate isKindOfClass:DecoratedAppSceneViewController.class]) {
         NSString *identifier = ((DecoratedAppSceneViewController *)view._viewDelegate).appSceneVC.dataUUID;
         if (identifier) { [self.windowOrder removeObject:identifier]; [self.windowOrder addObject:identifier]; }
@@ -59,15 +69,109 @@
     [self setNeedsLayout];
 }
 - (void)arrangeWorkspace:(NSInteger)mode {
+    if (self.openingWorkspace) return;
+    self.preservingClosedWorkspace = NO;
+    [self layoutIfNeeded];
+    self.savedPanes = nil;
     _workspaceMode = MAX(0, MIN(3, mode));
     [NSUserDefaults.lcSharedDefaults setInteger:_workspaceMode forKey:@"LifeWorkspaceLayout"];
-    [self layoutIfNeeded];
+    [self animateWorkspaceLayout];
+    [self rememberWorkspace];
+}
+- (void)animateWorkspaceLayout {
     [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : 0.32 delay:0 usingSpringWithDamping:0.9 initialSpringVelocity:0
                         options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:^{
         [self setNeedsLayout]; [self layoutIfNeeded];
     } completion:nil];
 }
+- (DecoratedAppSceneViewController *)windowForPane:(NSDictionary *)pane {
+    NSString *bundle = pane[@"bundle"], *container = pane[@"container"];
+    for (UIView *view in self.subviews.reverseObjectEnumerator) {
+        if (![view._viewDelegate isKindOfClass:DecoratedAppSceneViewController.class]) continue;
+        DecoratedAppSceneViewController *vc = (id)view._viewDelegate;
+        if (vc.appSceneVC.isAppRunning && [vc.appSceneVC.bundleId isEqualToString:bundle] &&
+            (!container || [vc.appSceneVC.dataUUID isEqualToString:container])) return vc;
+    }
+    return nil;
+}
+- (BOOL)containsWorkspaceWindowForBundle:(NSString *)bundle container:(NSString *)container {
+    NSDictionary *pane = container ? @{@"bundle": bundle, @"container": container} : @{@"bundle": bundle};
+    return [self windowForPane:pane] != nil;
+}
+- (NSDictionary *)workspaceSnapshot {
+    if (self.openingWorkspace || self.workspaceMode == 0) return @{};
+    NSMutableArray *panes = [NSMutableArray array];
+    NSArray *windows = [self windows];
+    if (self.savedPanes) {
+        NSMutableArray *ordered = [NSMutableArray array];
+        for (NSDictionary *pane in self.savedPanes) {
+            DecoratedAppSceneViewController *vc = [self windowForPane:pane];
+            if (vc && !vc.view.hidden) [ordered addObject:vc];
+        }
+        windows = ordered;
+    }
+    for (DecoratedAppSceneViewController *vc in windows) {
+        AppSceneViewController *guest = vc.appSceneVC;
+        if (guest.isAppRunning && guest.bundleId.length && guest.dataUUID.length) {
+            [panes addObject:@{@"bundle": guest.bundleId, @"container": guest.dataUUID}];
+        }
+    }
+    if (panes.count < 2 || panes.count > 3) return @{};
+    return @{@"panes": panes, @"mode": @(panes.count == 2 ? 1 : MAX(2, self.workspaceMode)),
+             @"fraction": @(self.fraction), @"secondary": @(self.secondaryFraction)};
+}
+- (void)rememberWorkspace {
+    if (UIDevice.currentDevice.userInterfaceIdiom != UIUserInterfaceIdiomPad || self.preservingClosedWorkspace) return;
+    NSDictionary *snapshot = [self workspaceSnapshot];
+    if (snapshot.count) [LifeWorkspaceController rememberSnapshot:snapshot];
+}
+- (void)beginSavedWorkspaceWithMode:(NSInteger)mode fraction:(CGFloat)fraction secondary:(CGFloat)secondary panes:(NSArray<NSDictionary *> *)panes {
+    [self layoutIfNeeded];
+    self.priorMode = self.workspaceMode;
+    self.priorFraction = self.fraction;
+    self.priorSecondary = self.secondaryFraction;
+    self.priorPanes = self.savedPanes;
+    self.openingWorkspace = YES;
+    self.preservingClosedWorkspace = NO;
+    self.revealedWorkspace = NO;
+    self.savedPanes = panes;
+    _workspaceMode = mode;
+    self.fraction = fraction;
+    self.secondaryFraction = secondary;
+    // Keep the desktop accessible during signing. Reveal each guest in its final slot.
+}
+- (void)finishSavedWorkspace {
+    self.openingWorkspace = NO;
+    if (!self.revealedWorkspace) {
+        _workspaceMode = self.priorMode;
+        self.fraction = self.priorFraction;
+        self.secondaryFraction = self.priorSecondary;
+        self.savedPanes = self.priorPanes;
+        self.revealedWorkspace = self.savedPanes != nil;
+    }
+    self.priorPanes = nil;
+    [self setNeedsLayout];
+}
+- (void)revealSavedWorkspace {
+    if (!self.savedPanes) return;
+    self.revealedWorkspace = YES;
+    [self animateWorkspaceLayout];
+}
+- (void)prepareWorkspaceGuestView:(UIView *)view {
+    if (self.openingWorkspace) { view.hidden = YES; view.alpha = 0; }
+}
 - (void)workspaceWindowsChanged { [self setNeedsLayout]; }
+- (void)workspaceGuestDidClose:(NSString *)container {
+    if (container) [self.windowOrder removeObject:container];
+    if (self.openingWorkspace) { [self setNeedsLayout]; return; }
+    self.preservingClosedWorkspace = YES;
+    if (self.savedPanes) {
+        NSMutableArray *remaining = [NSMutableArray array];
+        for (NSDictionary *pane in self.savedPanes) if (![pane[@"container"] isEqual:container]) [remaining addObject:pane];
+        self.savedPanes = remaining.count ? remaining : nil;
+    }
+    [self animateWorkspaceLayout];
+}
 - (void)didAddSubview:(UIView *)view { [super didAddSubview:view]; [self setNeedsLayout]; }
 - (void)willRemoveSubview:(UIView *)view { [super willRemoveSubview:view]; [self setNeedsLayout]; }
 - (void)layoutSubviews {
@@ -75,6 +179,10 @@
     if (self.applyingLayout) return;
     self.applyingLayout = YES;
     NSArray *windows = [self windows];
+    if (self.savedPanes && !self.revealedWorkspace) {
+        self.applyingLayout = NO;
+        return;
+    }
     for (UIView *divider in self.dividers) divider.hidden = YES;
     if (_workspaceMode == 0) {
         for (DecoratedAppSceneViewController *vc in windows) [vc leaveWorkspace];
@@ -82,15 +190,36 @@
     }
     NSInteger maximum = _workspaceMode == 1 ? 2 : 3;
     // Extra processes remain alive in the app switcher; only up to three are on stage.
-    if (windows.count > maximum) {
+    if (!self.savedPanes && windows.count > maximum) {
         for (NSInteger i = 0; i < windows.count - maximum; i++) ((DecoratedAppSceneViewController *)windows[i]).view.hidden = YES;
         windows = [windows subarrayWithRange:NSMakeRange(windows.count - maximum, maximum)];
     }
     CGRect area = UIEdgeInsetsInsetRect(self.bounds, self.safeAreaInsets);
     area = CGRectInset(area, 10, 10);
     if (CGRectIsEmpty(area)) { self.applyingLayout = NO; return; }
-    NSArray<NSValue *> *frames = [LifeWorkspaceBridge framesWithMode:_workspaceMode count:windows.count bounds:area fraction:_fraction secondary:_secondaryFraction];
-    for (NSInteger i = 0; i < frames.count; i++) [windows[i] setWorkspaceFrame:frames[i].CGRectValue];
+    NSArray<NSValue *> *frames = [LifeWorkspaceBridge framesWithMode:_workspaceMode count:self.savedPanes ? self.savedPanes.count : windows.count bounds:area fraction:_fraction secondary:_secondaryFraction];
+    if (self.savedPanes) {
+        NSMutableArray *shown = [NSMutableArray array];
+        for (NSInteger i = 0; i < frames.count; i++) {
+            DecoratedAppSceneViewController *vc = [self windowForPane:self.savedPanes[i]];
+            if (!vc || (!self.openingWorkspace && vc.view.hidden)) continue;
+            [shown addObject:vc];
+            BOOL entering = vc.view.hidden || vc.view.alpha < 0.1;
+            [vc setWorkspaceFrame:frames[i].CGRectValue];
+            if (entering) {
+                vc.view.hidden = NO;
+                vc.view.alpha = 0;
+                vc.view.transform = UIAccessibilityIsReduceMotionEnabled() ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.96, 0.96);
+                [UIView animateWithDuration:0.23 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:^{
+                    vc.view.alpha = 1;
+                    vc.view.transform = CGAffineTransformIdentity;
+                } completion:nil];
+            }
+        }
+        for (DecoratedAppSceneViewController *vc in windows) if (![shown containsObject:vc]) vc.view.hidden = YES;
+    } else {
+        for (NSInteger i = 0; i < frames.count; i++) [windows[i] setWorkspaceFrame:frames[i].CGRectValue];
+    }
     for (NSInteger i = 0; i < MIN(2, (NSInteger)frames.count - 1); i++) {
         CGRect left = frames[i == 0 ? 0 : 1].CGRectValue, right = frames[i == 0 ? 1 : 2].CGRectValue;
         BOOL horizontal = fabs(CGRectGetMinY(right) - CGRectGetMinY(left)) > 1 && fabs(CGRectGetMinX(right) - CGRectGetMinX(left)) < 1;
@@ -112,15 +241,19 @@
     else _secondaryFraction = MAX(0.28, MIN(0.72, _secondaryFraction + change));
     [self setNeedsLayout];
     if (gesture.state == UIGestureRecognizerStateEnded || gesture.state == UIGestureRecognizerStateCancelled) {
+        self.preservingClosedWorkspace = NO;
         [NSUserDefaults.lcSharedDefaults setDouble:_fraction forKey:@"LifeWorkspaceFraction"];
         [NSUserDefaults.lcSharedDefaults setDouble:_secondaryFraction forKey:@"LifeWorkspaceSecondary"];
+        [self rememberWorkspace];
     }
 }
 - (void)resetSplit:(UITapGestureRecognizer *)gesture {
+    self.preservingClosedWorkspace = NO;
     _fraction = _secondaryFraction = 0.5;
     [NSUserDefaults.lcSharedDefaults setDouble:_fraction forKey:@"LifeWorkspaceFraction"];
     [NSUserDefaults.lcSharedDefaults setDouble:_secondaryFraction forKey:@"LifeWorkspaceSecondary"];
-    [self arrangeWorkspace:_workspaceMode];
+    [self animateWorkspaceLayout];
+    [self rememberWorkspace];
 }
 - (BOOL)handleStatusBarTapAction:(UIAction *)action {
     if (!self.shouldForwardTapAction) return NO;

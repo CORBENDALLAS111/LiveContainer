@@ -398,7 +398,13 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
                          importIPA: { choosingIPA = true },
                          importURL: { Task { await startInstallFromUrl() } },
                          openLink: { Task { await onOpenWebViewTapped() } },
-                         openSideStore: sideStoreAction)
+                         openSideStore: sideStoreAction,
+                         workspaceShelf: workspaceShelf)
+    }
+
+    private var workspaceShelf: (() -> AnyView)? {
+        guard #available(iOS 16.0, *), UIDevice.current.userInterfaceIdiom == .pad else { return nil }
+        return { AnyView(LifeWorkspaceShelf(apps: sortedApps, delegate: self)) }
     }
 
     private var legacyAppList: some View {
@@ -1238,6 +1244,24 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     func handleURL(url : URL) {
         if url.isFileURL {
             Task { await installFromUrl(urlStr: url.absoluteString) }
+            return
+        }
+
+        if url.host == "open-workspace", #available(iOS 16.0, *) {
+            guard UIDevice.current.userInterfaceIdiom == .pad,
+                  let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "id" })?.value,
+                  let workspace = (value == "last" ? LifeWorkspaceController.shared.library.last : LifeWorkspaceController.shared.library.workspaces.first { $0.id.uuidString == value }) else {
+                errorInfo = "life.workspace.unavailable".loc
+                errorShow = true
+                return
+            }
+            Task {
+                await LifeWorkspaceController.shared.open(workspace, apps: sharedModel.apps, delegate: self)
+                if let message = LifeWorkspaceController.shared.errorMessage {
+                    errorInfo = message; errorShow = true
+                    LifeWorkspaceController.shared.errorMessage = nil
+                }
+            }
             return
         }
 

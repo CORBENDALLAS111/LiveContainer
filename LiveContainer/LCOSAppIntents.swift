@@ -103,11 +103,70 @@ struct LCRunAutomationIntent: AppIntent {
 enum LCShortcutError: Error, CustomLocalizedStringResourceConvertible {
     case unavailable
     case cannotOpen
+    case workspaceUnavailable
     var localizedStringResource: LocalizedStringResource {
         switch self {
         case .unavailable: "Enable automations in LiveContainer Settings and check that the scenario still exists."
         case .cannotOpen: "LiveContainer could not open the launch link. Open the app once and try again."
+        case .workspaceUnavailable: "This workspace is unavailable. Save a workspace in LifeContainer+ on your iPad."
         }
+    }
+}
+
+@available(iOS 16.0, *)
+struct LCShortcutWorkspace: AppEntity {
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Workspace"
+    static var defaultQuery = LCShortcutWorkspaceQuery()
+    var id: String
+    var name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
+}
+
+@available(iOS 16.0, *)
+struct LCShortcutWorkspaceQuery: EntityStringQuery {
+    func suggestedEntities() async throws -> [LCShortcutWorkspace] {
+        let home = getenv("LC_HOME_PATH").map { String(cString: $0) } ?? NSHomeDirectory()
+        let url = URL(fileURLWithPath: home).appendingPathComponent("Documents/LCOSWorkspaces.json")
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber,
+              size.intValue <= 256_000, let data = try? Data(contentsOf: url),
+              let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any], file["version"] as? Int == 1,
+              let rows = file["workspaces"] as? [[String: Any]] else { return [] }
+        return rows.prefix(50).compactMap { row in
+            guard let id = row["id"] as? String, UUID(uuidString: id) != nil,
+                  let name = row["name"] as? String, !name.isEmpty else { return nil }
+            return LCShortcutWorkspace(id: id, name: name)
+        }
+    }
+
+    func entities(for identifiers: [String]) async throws -> [LCShortcutWorkspace] {
+        try await suggestedEntities().filter { identifiers.contains($0.id) }
+    }
+
+    func entities(matching string: String) async throws -> [LCShortcutWorkspace] {
+        try await suggestedEntities().filter { $0.name.localizedCaseInsensitiveContains(string) }
+    }
+}
+
+@available(iOS 16.0, *)
+struct LCOpenWorkspaceIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Workspace"
+    static var description = IntentDescription("Open a saved LifeContainer+ workspace on iPad.")
+    static var openAppWhenRun = true
+    @Parameter(title: "Workspace") var workspace: LCShortcutWorkspace
+    static var parameterSummary: some ParameterSummary { Summary("Open \(\.$workspace)") }
+
+    @MainActor func perform() async throws -> some IntentResult {
+        guard UIDevice.current.userInterfaceIdiom == .pad,
+              try await !LCShortcutWorkspaceQuery().entities(for: [workspace.id]).isEmpty else {
+            throw LCShortcutError.workspaceUnavailable
+        }
+        var link = URLComponents()
+        let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
+        link.scheme = (types?.first?["CFBundleURLSchemes"] as? [String])?.first ?? "livecontainer"
+        link.host = "open-workspace"
+        link.queryItems = [URLQueryItem(name: "id", value: workspace.id)]
+        guard let url = link.url, await UIApplication.shared.open(url) else { throw LCShortcutError.cannotOpen }
+        return .result()
     }
 }
 @available(iOS 16.0, *)
@@ -115,5 +174,6 @@ struct LCOSAppShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: LCLaunchGuestIntent(), phrases: ["Launch an app in \(.applicationName)"], shortTitle: "Launch App", systemImageName: "app.badge")
         AppShortcut(intent: LCRunAutomationIntent(), phrases: ["Run an automation in \(.applicationName)"], shortTitle: "Run Automation", systemImageName: "play.rectangle")
+        AppShortcut(intent: LCOpenWorkspaceIntent(), phrases: ["Open a workspace in \(.applicationName)"], shortTitle: "Open Workspace", systemImageName: "rectangle.split.2x1")
     }
 }

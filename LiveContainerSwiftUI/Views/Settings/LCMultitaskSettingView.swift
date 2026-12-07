@@ -21,6 +21,8 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     
     @AppStorage("LifeWorkspaceLayout", store: LCUtils.appGroupUserDefault) private var workspaceLayout = UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0
+    @AppStorage("LifeWorkspaceOfferResume", store: LCUtils.appGroupUserDefault) private var offerResume = true
+    @AppStorage("LifeWorkspaceCloseGesture", store: LCUtils.appGroupUserDefault) private var workspaceCloseGesture = false
     var body: some View {
         List {
             Section {
@@ -75,6 +77,16 @@ struct LCMultitaskSettingView: View {
                 }
             }
             
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                Section {
+                    Toggle("life.workspace.offerResume".loc, isOn: $offerResume)
+                    Toggle("life.workspace.closeGesture".loc, isOn: $workspaceCloseGesture)
+                } header: {
+                    Text("life.workspace.editor".loc)
+                } footer: {
+                    Text("life.workspace.closeGestureHelp".loc)
+                }
+            }
             Section {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {

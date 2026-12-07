@@ -8,6 +8,7 @@
 #import "LCUtils.h"
 #import "../../LiveContainer/LCSharedUtils.h"
 #import "LCAppInfo.h"
+#import "Localization.h"
 #import "../MultitaskSupport/DecoratedAppSceneViewController.h"
 #import "../codesign/CodeSigner.h"
 #import "LiveContainerSwiftUI-Swift.h"
@@ -57,6 +58,10 @@
 }
 
 + (void)launchMultitaskGuestApp:(NSString *)displayName completionHandler:(void (^)(NSNumber *pid, NSError *error))completionHandler {
+    [self launchMultitaskGuestApp:displayName forceVirtual:NO completionHandler:completionHandler];
+}
+
++ (void)launchMultitaskGuestApp:(NSString *)displayName forceVirtual:(BOOL)forceVirtual completionHandler:(void (^)(NSNumber *pid, NSError *error))completionHandler {
     if(!self.liveProcessBundleIdentifier) {
         NSError *error = [NSError errorWithDomain:displayName code:2 userInfo:@{NSLocalizedDescriptionKey: @"LiveProcess extension not found. Please reinstall LiveContainer and select Keep Extensions"}];
         if (completionHandler) completionHandler(nil, error);
@@ -72,7 +77,7 @@
     
     dispatch_async(dispatch_get_main_queue(), ^{
         if (@available(iOS 16.1, *)) {
-            if(UIApplication.sharedApplication.supportsMultipleScenes && [NSUserDefaults.lcSharedDefaults integerForKey:@"LCMultitaskMode"] == 1) {
+            if(!forceVirtual && UIApplication.sharedApplication.supportsMultipleScenes && [NSUserDefaults.lcSharedDefaults integerForKey:@"LCMultitaskMode"] == 1) {
                 [MultitaskWindowManager openAppWindowWithDisplayName:displayName dataUUID:dataUUID bundleId:bundleId pidCallback:completionHandler];
                 MultitaskDockManager *dock = [MultitaskDockManager shared];
                 [dock addRunningApp:displayName appUUID:dataUUID view:nil];
@@ -80,8 +85,18 @@
             }
         }
         
-        UIViewController *rootVC = ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).keyWindow.rootViewController;
+        MultitaskDockManager *dock = MultitaskDockManager.shared;
+        UIViewController *rootVC = dock.keyWindow.rootViewController;
+        if (!rootVC || !bundleId.length || !dataUUID.length) {
+            if (completionHandler) completionHandler(nil, [NSError errorWithDomain:@"LifeContainer" code:3 userInfo:@{NSLocalizedDescriptionKey: @"life.workspace.launchUnavailable".loc}]);
+            return;
+        }
+        if (!dock.windowHostingView.superview) {
+            dock.windowHostingView.frame = rootVC.view.bounds;
+            [rootVC.view addSubview:dock.windowHostingView];
+        }
         DecoratedAppSceneViewController *launcherView = [[DecoratedAppSceneViewController alloc] initWindowName:displayName bundleId:bundleId dataUUID:dataUUID rootVC:rootVC];
+        [dock.windowHostingView prepareWorkspaceGuestView:launcherView.view];
         // Wire PID callback
         launcherView.pidAvailableHandler = completionHandler;
         launcherView.view.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
