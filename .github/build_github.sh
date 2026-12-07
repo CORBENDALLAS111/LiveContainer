@@ -1,9 +1,18 @@
 #!/bin/bash
 set -euo pipefail
 # copy lc
-wget https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
-if [ -n "${DYLIBIFY_SHA256:-}" ]; then
-  echo "$DYLIBIFY_SHA256  dylibify" | shasum -a 256 -c -
+if [ "$(uname -m)" = x86_64 ]; then
+  # The 1.0 release executable is arm64. Build that exact revision for the host.
+  dylibify_source="$(mktemp -d)"
+  trap 'rm -rf -- "$dylibify_source"' EXIT
+  git clone --quiet --depth 1 --branch 1.0 https://github.com/LiveContainer/dylibify.git "$dylibify_source"
+  test "$(git -C "$dylibify_source" rev-parse HEAD)" = 5daf713df9fb07724510490c88aa8e00061be14a
+  xcrun clang "$dylibify_source/main.m" -framework Foundation -fobjc-arc -o dylibify
+else
+  wget https://github.com/LiveContainer/dylibify/releases/download/1.0/dylibify
+  if [ -n "${DYLIBIFY_SHA256:-}" ]; then
+    echo "$DYLIBIFY_SHA256  dylibify" | shasum -a 256 -c -
+  fi
 fi
 chmod +x dylibify
 brew install ldid
