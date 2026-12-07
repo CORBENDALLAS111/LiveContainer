@@ -281,14 +281,14 @@
     if([_appSceneVC isAppRunning]) {
         [_appSceneVC terminate];
     } else {
-        if (_appSceneVC) [_appSceneVC appTerminationCleanUp];
-        else [self appSceneVCAppDidExit:nil];
+        [_appSceneVC appTerminationCleanUp];
+        [self appSceneVCAppDidExit:_appSceneVC];
     }
 }
 
 - (void)workspaceCloseTapped:(UITapGestureRecognizer *)gesture {
     if (gesture.state != UIGestureRecognizerStateRecognized || !self.appSceneVC.isAppRunning) return;
-    [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft].impactOccurred;
+    [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleSoft] impactOccurred];
     [self closeWindow];
 }
 
