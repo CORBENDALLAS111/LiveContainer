@@ -16,6 +16,8 @@
 
 @interface AppSceneViewController()
 @property int resizeDebounceToken;
+@property(nonatomic) BOOL resizeUpdateScheduled;
+@property(nonatomic, copy) void (^pendingResizeSettings)(UIMutableApplicationSceneSettings *);
 @property CFTimeInterval lastResizeRequestTime;
 @property CGPoint normalizedOrigin;
 @property bool isNativeWindow;
@@ -266,11 +268,17 @@
     }
 }
 - (void)updateFrameWithSettingsBlock:(void (^)(UIMutableApplicationSceneSettings *settings))block {
-    __block int currentDebounceToken = ++_resizeDebounceToken;
+    self.pendingResizeSettings = block;
+    if (self.resizeUpdateScheduled && !self.shouldSkipDebounceOnce) return;
+    self.resizeUpdateScheduled = YES;
+    int currentDebounceToken = ++_resizeDebounceToken;
     dispatch_block_t queueBlock = ^{
         if(currentDebounceToken != self.resizeDebounceToken) {
             return;
         }
+        self.resizeUpdateScheduled = NO;
+        void (^latestSettings)(UIMutableApplicationSceneSettings *) = self.pendingResizeSettings;
+        self.pendingResizeSettings = nil;
         [self updateSettingsWithBlock:^(UIMutableApplicationSceneSettings *settings) {
             settings.deviceOrientation = UIDevice.currentDevice.orientation;
             settings.interfaceOrientation = self.view.window.windowScene.interfaceOrientation;
@@ -285,8 +293,8 @@
                 frame.size.height = size.width;
             }
             settings.frame = frame;
-            if(block) {
-                block(settings);
+            if(latestSettings) {
+                latestSettings(settings);
             }
         }];
     };
@@ -294,7 +302,7 @@
         _shouldSkipDebounceOnce = NO;
         queueBlock();
     } else {
-        dispatch_time_t delay = dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC));
+        dispatch_time_t delay = dispatch_time(DISPATCH_TIME_NOW, (int64_t)((1.0 / 60.0) * NSEC_PER_SEC));
         dispatch_after(delay, dispatch_get_main_queue(), queueBlock);
     }
 }

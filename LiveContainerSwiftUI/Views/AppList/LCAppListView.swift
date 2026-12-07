@@ -60,6 +60,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     @StateObject private var installUrlInput = InputHelper()
 
     @State private var jitLog = ""
+    @ObservedObject private var sideStoreLaunch = LifeSideStoreLaunchState.shared
     @StateObject private var jitAlert = YesNoHelper()
 
     @StateObject private var runWhenMultitaskAlert = YesNoHelper()
@@ -124,6 +125,9 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     var body: some View {
         appNavigation
         .navigationViewStyle(StackNavigationViewStyle())
+        .onReceive(sideStoreLaunch.$errorMessage) { message in
+            if let message { errorInfo = message; errorShow = true }
+        }
         .alert("lc.common.error".loc, isPresented: $errorShow){
             Button("lc.common.ok".loc, action: {
             })

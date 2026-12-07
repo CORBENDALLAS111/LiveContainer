@@ -33,7 +33,16 @@
     
     [MultitaskDockManager.shared addRunningApp:windowName appUUID:dataUUID view:self.view];
     
+    NSMutableArray<UIMenuElement *> *arrangements = [NSMutableArray array];
+    NSArray *titles = @[@"life.workspace.free".loc, @"life.workspace.two".loc, @"life.workspace.three".loc, @"life.workspace.mainAside".loc];
+    NSArray *symbols = @[@"rectangle", @"rectangle.split.2x1", @"rectangle.split.3x1", @"rectangle.split.2x2"];
+    for (NSInteger mode = 0; mode < titles.count; mode++) {
+        [arrangements addObject:[UIAction actionWithTitle:titles[mode] image:[UIImage systemImageNamed:symbols[mode]] identifier:nil handler:^(__kindof UIAction *action) {
+            [MultitaskDockManager.shared.windowHostingView arrangeWorkspace:mode];
+        }]];
+    }
     NSArray *menuItems = @[
+        [UIMenu menuWithTitle:@"life.workspace.title".loc children:arrangements],
         [UIAction actionWithTitle:@"lc.multitask.copyPid".loc image:[UIImage systemImageNamed:@"doc.on.doc"] identifier:nil handler:^(UIAction * _Nonnull action) {
             UIPasteboard.generalPasteboard.string = @(self.appSceneVC.pid).stringValue;
         }],
@@ -256,6 +265,7 @@
     } completion:^(BOOL finished) {
         if (!finished) return;
         self.view.hidden = YES;
+        [MultitaskDockManager.shared.windowHostingView workspaceWindowsChanged];
         self.view.transform = CGAffineTransformIdentity;
         [self.view.superview sendSubviewToBack:self.view];
     }];
@@ -277,6 +287,7 @@
 }
 
 - (void)maximizeWindow {
+    if (self.workspaceTiled) [MultitaskDockManager.shared.windowHostingView arrangeWorkspace:0];
     void (^updateSettingsBlock)(UIMutableApplicationSceneSettings *settings);
     
     [self.view layoutIfNeeded];
@@ -384,7 +395,10 @@
         settings.deviceOrientation = baseSettings.deviceOrientation;
         settings.foreground = YES;
         
-        if(self.isMaximized) {
+        if (self.workspaceTiled) {
+            settings.peripheryInsets = UIEdgeInsetsZero;
+            settings.safeAreaInsetsPortrait = UIEdgeInsetsZero;
+        } else if(self.isMaximized) {
             [self updateMaximizedFrameWithSettings:settings];
         } else {
             [self updateWindowedFrameWithSettings:settings];
@@ -459,6 +473,7 @@
 }
 
 - (void)moveWindow:(UIPanGestureRecognizer*)sender {
+    if (self.workspaceTiled && sender.state == UIGestureRecognizerStateBegan) [MultitaskDockManager.shared.windowHostingView arrangeWorkspace:0];
     if(_isMaximized) return;
     
     CGPoint point = [sender translationInView:self.view];
@@ -582,6 +597,32 @@
     }];
 }
 
+- (void)setWorkspaceFrame:(CGRect)frame {
+    if (self.workspaceTiled && CGRectEqualToRect(self.view.frame, frame)) return;
+    if (!self.workspaceTiled) {
+        self.scaleRatio = self.appSceneVC.scaleRatio = 1;
+        self.appSceneVC.contentView.transform = CGAffineTransformIdentity;
+        self.appSceneVC.contentView.layer.sublayerTransform = CATransform3DIdentity;
+    }
+    self.workspaceTiled = YES; self.isMaximized = NO;
+    self.maximizeButton.image = [UIImage systemImageNamed:@"arrow.up.left.and.arrow.down.right.circle"];
+    self.resizeHandle.hidden = YES;
+    self.view.layer.cornerRadius = 16;
+    self.view.frame = frame;
+    [self.view layoutIfNeeded];
+    [self.appSceneVC updateFrameWithSettingsBlock:^(UIMutableApplicationSceneSettings *settings) {
+        settings.peripheryInsets = UIEdgeInsetsZero;
+        settings.safeAreaInsetsPortrait = UIEdgeInsetsZero;
+    }];
+}
+- (void)leaveWorkspace {
+    if (!self.workspaceTiled) return;
+    self.workspaceTiled = NO;
+    self.resizeHandle.hidden = NO; self.resizeHandle.alpha = 1;
+    self.resizeHandle.frame = CGRectMake(MAX(0, self.view.bounds.size.width - 44), MAX(0, self.view.bounds.size.height - 44), 44, 44);
+    self.view.layer.cornerRadius = 12;
+    [self updateOriginalFrame];
+}
 - (void)updateOriginalFrame {
     if(_isMaximized) return;
     CGRect maxFrame = UIEdgeInsetsInsetRect(self.view.window.frame, self.view.window.safeAreaInsets);

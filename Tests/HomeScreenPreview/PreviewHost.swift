@@ -61,6 +61,10 @@ extension String {
     func localizeWithFormat(_ arguments: CVarArg...) -> String { String(format: loc, arguments: arguments) }
 }
 
+@MainActor final class LifeSideStoreLaunchState: ObservableObject {
+    static let shared = LifeSideStoreLaunchState()
+    @Published var isLaunching = false
+}
 struct PreviewDelegate: LCAppBannerDelegate {}
 @main
 struct PreviewHost: App {
@@ -111,15 +115,13 @@ struct PreviewHost: App {
                         Text("\(jiggleCount)").font(.caption2)
                             .accessibilityIdentifier("fixture.jiggleCount")
                             .onReceive(Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()) { _ in
-                                func count(_ controller: UIViewController) -> Int {
-                                    let active = (controller as? LCHomeDragController).map {
-                                        $0.host.view.layer.animation(forKey: "lifecontainer.editJiggle") != nil ? 1 : 0
-                                    } ?? 0
-                                    return active + controller.children.reduce(0) { $0 + count($1) }
+                                func count(_ view: UIView) -> Int {
+                                    let active = view.layer.animation(forKey: "lifecontainer.editJiggle") == nil ? 0 : 1
+                                    return active + view.subviews.reduce(0) { $0 + count($1) }
                                 }
-                                blankTrace = UserDefaults.standard.string(forKey: "LCOSBlankTrace") ?? "no anchor"
+                                blankTrace = UserDefaults.standard.string(forKey: "LCOSBlankTrace") ?? "native collection"
                                 jiggleCount = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-                                    .flatMap(\.windows).compactMap(\.rootViewController).reduce(0) { $0 + count($1) }
+                                    .flatMap(\.windows).reduce(0) { $0 + count($1) }
                             }
                         }
                     }

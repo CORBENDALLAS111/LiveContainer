@@ -270,7 +270,10 @@ class AppInfoProvider {
     }
 
     public var keyWindow: UIWindow? {
-        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first
+        if let window = windowHostingView.window { return window }
+        return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
+            .flatMap(\.windows).first(where: \.isKeyWindow)
     }
 
     public var safeAreaInsets: UIEdgeInsets {
@@ -286,7 +289,10 @@ class AppInfoProvider {
     
     override init() {
         super.init()
-        keyWindow!.rootViewController!.view.subviews.first!.addSubview(self.windowHostingView)
+        if let root = keyWindow?.rootViewController?.view {
+            self.windowHostingView.frame = root.bounds
+            root.addSubview(self.windowHostingView)
+        }
         setupDockView()
         NotificationCenter.default.addObserver(
             self,
@@ -614,6 +620,7 @@ class AppInfoProvider {
     }
 
     private func animateViewAppearance(_ view: UIView, from center: CGPoint?, in window: UIWindow) {
+        self.windowHostingView.activateWorkspaceWindow(view)
         let isHidden = view.isHidden || view.alpha < 0.1
         let decoratedVC = view._viewDelegate() as? DecoratedAppSceneViewController
         let isMaximized = decoratedVC?.isMaximized ?? false

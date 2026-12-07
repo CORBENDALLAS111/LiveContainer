@@ -8,7 +8,7 @@ out = root / 'artifacts/home-editing-tests'
 out.mkdir(parents=True, exist_ok=True)
 sources = ['Tests/HomeScreenPreview/PreviewHost.swift', 'LiveContainerSwiftUI/HomeScreen/Core',
            'LiveContainerSwiftUI/HomeScreen/LCHomeIconArtwork.swift', 'LiveContainerSwiftUI/HomeScreen/LCHomeGlass.swift',
-           'LiveContainerSwiftUI/HomeScreen/LCHomeDragSource.swift', 'LiveContainerSwiftUI/HomeScreen/LCHomeScreenView.swift']
+           'LiveContainerSwiftUI/HomeScreen/LCHomeDragSource.swift', 'LiveContainerSwiftUI/HomeScreen/LCHomeNativeGrid.swift', 'LiveContainerSwiftUI/HomeScreen/LCHomeScreenView.swift']
 spec = {'name': 'HomeEditing', 'options': {'deploymentTarget': {'iOS': '16.0'}}, 'targets': {
     'HomeEditingHost': {'type': 'application', 'platform': 'iOS', 'sources': [str(root / p) for p in sources],
         'settings': {'base': {'PRODUCT_BUNDLE_IDENTIFIER': 'org.example.homeediting', 'GENERATE_INFOPLIST_FILE': 'YES',

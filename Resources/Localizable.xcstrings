@@ -1,6 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "life.workspace.title" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Workspace Layout"}}, "ru": {"stringUnit": {"state": "translated", "value": "Раскладка окон"}}}},
+    "life.workspace.free" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Floating Windows"}}, "ru": {"stringUnit": {"state": "translated", "value": "Свободные окна"}}}},
+    "life.workspace.two" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Two Apps"}}, "ru": {"stringUnit": {"state": "translated", "value": "Два приложения"}}}},
+    "life.workspace.three" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Three Apps"}}, "ru": {"stringUnit": {"state": "translated", "value": "Три приложения"}}}},
+    "life.workspace.mainAside" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Main App & Two Side Apps"}}, "ru": {"stringUnit": {"state": "translated", "value": "Основное и два сбоку"}}}},
+    "life.workspace.divider" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Resize Split"}}, "ru": {"stringUnit": {"state": "translated", "value": "Изменить размер областей"}}}},
+    "life.tweaks.files" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tweak Files"}}, "ru": {"stringUnit": {"state": "translated", "value": "Файлы твиков"}}}},
+    "life.tweaks.subtitle" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Install tweaks for an app, or manage their files."}}, "ru": {"stringUnit": {"state": "translated", "value": "Устанавливайте твики для приложений или управляйте их файлами."}}}},
     "life.market.openRepository" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Open Repository Website"}}, "ru": {"stringUnit": {"state": "translated", "value": "Открыть сайт репозитория"}}}},
     "life.market.noGuest" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Install an app in LifeContainer+ first. Unlocked, private arm64 apps can receive tweaks."}}, "ru": {"stringUnit": {"state": "translated", "value": "Сначала установите приложение в LifeContainer+. Поддерживаются незаблокированные личные приложения arm64."}}}},
     "life.market.guestHelp" : {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "Choose the app that will load this tweak. Close the app before changing its tweaks."}}, "ru": {"stringUnit": {"state": "translated", "value": "Выберите приложение для твика. Закройте его перед изменением твиков."}}}},

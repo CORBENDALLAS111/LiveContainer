@@ -16,6 +16,7 @@ struct LCHomeScreenView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("LCOSHomeScreenEnabled", store: LCUtils.appGroupUserDefault) private var gridEnabled = true
     @AppStorage("LCOSHomeLayout", store: LCUtils.appGroupUserDefault) private var layoutJSON = ""
+    @ObservedObject private var sideStoreLaunch = LifeSideStoreLaunchState.shared
     @State private var page = 0
     @State private var query = ""
     @State private var searching = false
@@ -54,14 +55,16 @@ struct LCHomeScreenView: View {
 
     private var available: [String] { apps.map(identifier) }
     @State private var cachedLayout = LCHomeLayout()
+    @State private var modelIndex: [String: LCAppModel] = [:]
     private var layout: LCHomeLayout { cachedLayout }
     private func refreshLayout() {
+        modelIndex = Dictionary(apps.map { (identifier($0), $0) }, uniquingKeysWith: { first, _ in first })
         guard let data = layoutJSON.data(using: .utf8), let value = try? JSONDecoder().decode(LCHomeLayout.self, from: data),
               (1...2).contains(value.version) else { cachedLayout = LCHomeLayout().reconciled(available); return }
         cachedLayout = value.reconciled(available)
     }
     private func identifier(_ app: LCAppModel) -> String { "\(app.bundleIdentifier):\(app.appInfo.relativeBundlePath ?? app.bundleIdentifier)" }
-    private func model(_ id: String) -> LCAppModel? { apps.first { identifier($0) == id } }
+    private func model(_ id: String) -> LCAppModel? { modelIndex[id] }
     private func save(_ value: LCHomeLayout) {
         guard let data = try? JSONEncoder().encode(value), let string = String(data: data, encoding: .utf8) else { return }
         cachedLayout = value.reconciled(available)
@@ -97,14 +100,10 @@ struct LCHomeScreenView: View {
                     else if ids.isEmpty {
                         Text("lcos.home.noResults".loc).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
-                        TabView(selection: $page) {
-                            ForEach(0..<count, id: \.self) { index in
-                                desktopPage(Array(ids.dropFirst(index * perPage).prefix(perPage)),
-                                            index: index, columns: columns, side: side, perPage: perPage, metrics: metrics).tag(index)
-                            }
-                        }.tabViewStyle(.page(indexDisplayMode: .never))
-                        .overlay(alignment: .leading) { pageEdge(-1, count: count, perPage: perPage) }
-                        .overlay(alignment: .trailing) { pageEdge(1, count: count, perPage: perPage) }
+                        nativeGrid(ids, side: side, columns: columns, rows: metrics.rows,
+                                   spacing: CGFloat(metrics.rowSpacing), inset: CGFloat(metrics.horizontalInset),
+                                   page: $page, container: nil)
+
                     }
                     if count > 1 { pageDots(count, selection: $page) }
                     if !searching {
@@ -130,7 +129,7 @@ struct LCHomeScreenView: View {
             Button("lcos.home.reset".loc, role: .destructive) { save(LCHomeLayout()); page = 0; folderID = nil; folderProgress = 0 }
         }
         .onChange(of: layoutJSON) { _ in refreshLayout() }
-        .onChange(of: available) { _ in refreshLayout() }
+        .onChange(of: apps.map { ObjectIdentifier($0) }) { _ in refreshLayout() }
         .onChange(of: layout.folders) { folders in
             guard let id = folderID else { return }
             guard let folder = folders.first(where: { $0.id == id }) else {
@@ -212,10 +211,13 @@ struct LCHomeScreenView: View {
                     }
                     if let openSideStore {
                         Button(action: openSideStore) {
-                            IconImageView(icon: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(scheme == .dark))
-                                .frame(width: 22, height: 22).frame(width: 44, height: 44)
+                            ZStack {
+                                if sideStoreLaunch.isLaunching { ProgressView() }
+                                else { IconImageView(icon: BuiltInSideStoreAppInfo.shared.iconIsDarkIcon(scheme == .dark)).frame(width: 24, height: 24) }
+                            }.frame(width: 48, height: 48).contentShape(Rectangle())
                                 .lcGlass(in: Circle(), interactive: true)
-                        }.accessibilityLabel("SideStore")
+                        }.disabled(sideStoreLaunch.isLaunching).accessibilityLabel("SideStore")
+                            .accessibilityIdentifier("lifecontainer.openSideStore")
                     }
                     Menu {
                         Toggle("lcos.home.enabled".loc, isOn: $gridEnabled)
@@ -281,19 +283,20 @@ struct LCHomeScreenView: View {
         Color.clear.contentShape(Rectangle())
             .onDrop(of: [Self.dragType], delegate: LCHomeEdgeDrop(enter: {}, exit: {}, finish: drop))
     }
-    private func desktopPage(_ ids: [String], index: Int, columns: Int, side: CGFloat, perPage: Int, metrics: LCHomeMetrics) -> some View {
-        GeometryReader { proxy in
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10, alignment: .top), count: columns), spacing: CGFloat(metrics.rowSpacing)) {
-                        ForEach(ids, id: \.self) { id in tile(id, side: side, container: nil) }
-                    }.padding(.horizontal, CGFloat(metrics.horizontalInset)).padding(.top, 10).padding(.bottom, 12)
-                    blankArea { dropAtPageEnd(index, perPage: perPage, folder: nil) }
-                        .frame(minHeight: 28, maxHeight: .infinity)
-                }.frame(minHeight: proxy.size.height, alignment: .top)
-                    .background(LCHomeBlankPress(perform: { startEditing() }, tapped: { if editing { finishEditing() } }, enabled: folderID == nil))
-            }.modifier(LCHomeCleanScrollEdges())
-        }
+    private func nativeGrid(_ ids: [String], side: CGFloat, columns: Int, rows: Int, spacing: CGFloat,
+                            inset: CGFloat, topInset: CGFloat = 10, page: Binding<Int>, container: String?) -> some View {
+        let capacity = columns * rows
+        return LCHomeNativeGrid(ids: ids, side: side, columns: columns, rows: rows, spacing: spacing,
+            inset: inset, topInset: topInset, page: page, editing: editing, reduceMotion: reduceMotion,
+            enabled: container != nil || folderID == nil, contentToken: apps.map { ObjectIdentifier($0) },
+            artwork: { AnyView(tileArtwork($0, side: side)) }, edit: startEditing,
+            done: { if editing { finishEditing() } },
+            begin: { id in startEditing(); dragOrigin = layout; draggedID = id; reorderTarget = nil; clearHover() },
+            end: { id in if draggedID == id { cancelDrag() } },
+            hover: { source, target, center in hover(source: source, target: target, center: center, container: container) },
+            drop: { target in completeDrop(target: target, container: container) },
+            dropAtEnd: { index in dropAtPageEnd(index, perPage: capacity, folder: container) },
+            frames: { value in if container == nil && folderID == nil && folderFrames != value { folderFrames = value } })
     }
     private func dropAtPageEnd(_ index: Int, perPage: Int, folder: String?) {
         guard let source = draggedID else { return }
@@ -334,39 +337,6 @@ struct LCHomeScreenView: View {
         animate { save(value) }; commitDrag()
     }
 
-    private func tile(_ id: String, side: CGFloat, container: String?) -> some View {
-        LCHomeDragSource(id: id, iconSide: side, jiggle: editing && !reduceMotion && draggedID != id, content: tileArtwork(id, side: side), begin: {
-            startEditing(); dragOrigin = layout; draggedID = id; reorderTarget = nil; clearHover()
-        }, end: {
-            if draggedID == id { cancelDrag() }
-        })
-            .frame(height: side + 30)
-            .scaleEffect(folderCandidate == id ? 1.13 : 1)
-            .opacity(draggedID == id ? 0.28 : 1)
-            .contentShape(Rectangle())
-            .background {
-                if id.hasPrefix("folder:") {
-                    GeometryReader { proxy in
-                        Color.clear.preference(key: LCHomeFolderFrames.self,
-                            value: [id: CGRect(x: proxy.frame(in: .global).midX - side / 2,
-                                               y: proxy.frame(in: .global).minY, width: side, height: side)])
-                    }
-                }
-            }
-            .onDrop(of: [Self.dragType], delegate: LCHomeDrop(
-                dragged: draggedID, target: id, iconSide: side,
-                hover: { source, center in hover(source: source, target: id, center: center, container: container) },
-                exit: {
-                    if hoveredID == id { clearHover() }
-                    if reorderTarget == id { reorderTarget = nil }
-                },
-                finish: { completeDrop(target: id, container: container) }))
-            .accessibilityAction(named: Text("lcos.home.edit".loc)) { startEditing() }
-            .accessibilityAction(named: Text("lcos.home.moveOut".loc)) {
-                guard container != nil else { return }
-                var value = layout; value.moveItem(id, before: nil, available: available); save(value)
-            }
-    }
     @ViewBuilder private func tileArtwork(_ id: String, side: CGFloat) -> some View {
         if let folder = layout.folders.first(where: { $0.id == id }) {
             Button {
@@ -430,30 +400,9 @@ struct LCHomeScreenView: View {
                     .lcGlass(in: Capsule(), interactive: true)
                     .position(x: size.width - 68, y: 28).opacity(folderProgress)
             }
-                TabView(selection: $folderPage) {
-                    ForEach(0..<count, id: \.self) { index in
-                        VStack(spacing: 0) {
-                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: metrics.columns), spacing: CGFloat(metrics.spacing)) {
-                            ForEach(Array(folder.apps.dropFirst(index * capacity).prefix(capacity)), id: \.self) { id in
-                                tile(id, side: memberSide, container: folder.id)
-                                    .contextMenu {
-                                        if !editing {
-                                        Button("lcos.home.moveOut".loc) {
-                                            var value = layout; value.moveItem(id, before: nil, available: available)
-                                            animate { save(value) }
-                                        }
-                                        }
-                                    }
-                            }
-                        }.padding(.horizontal, 24).padding(.top, CGFloat(metrics.inset))
-                        blankArea { dropAtPageEnd(index, perPage: capacity, folder: folder.id) }
-                            .frame(minHeight: 24, maxHeight: .infinity)
-                        }.frame(maxHeight: .infinity, alignment: .top)
-                            .background(LCHomeBlankPress(perform: { startEditing() }, tapped: { if editing { finishEditing() } })).tag(index)
-                    }
-                }.tabViewStyle(.page(indexDisplayMode: .never))
-                .overlay(alignment: .leading) { pageEdge(-1, count: count, perPage: capacity, folder: folder.id) }
-                .overlay(alignment: .trailing) { pageEdge(1, count: count, perPage: capacity, folder: folder.id) }
+                nativeGrid(folder.apps, side: memberSide, columns: metrics.columns, rows: metrics.rows,
+                           spacing: CGFloat(metrics.spacing), inset: 24, topInset: CGFloat(metrics.inset),
+                           page: $folderPage, container: folder.id)
                 .frame(width: panelWidth, height: panelHeight)
                 .lcGlass(in: RoundedRectangle(cornerRadius: 38))
                 .allowsHitTesting(!folderAnimating || draggedID != nil)

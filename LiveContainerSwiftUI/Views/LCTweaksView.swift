@@ -415,9 +415,22 @@ struct LCTweakFolderView : View {
 struct LCTweaksView: View {
     var body: some View {
         NavigationView {
-            LCTweakFolderView(baseUrl: LCPath.tweakPath, isRoot: true)
-        }
-        .navigationViewStyle(StackNavigationViewStyle())
-
+            List {
+                Section {
+                    NavigationLink { LCTweakMarketplace() } label: {
+                        Label("life.market.browse".loc, systemImage: "square.grid.2x2")
+                    }
+                    NavigationLink { LCDebPackageView() } label: {
+                        Label("life.market.installed".loc, systemImage: "checkmark.circle")
+                    }
+                }
+                Section {
+                    NavigationLink { LCTweakFolderView(baseUrl: LCPath.tweakPath, isRoot: false) } label: {
+                        Label("life.tweaks.files".loc, systemImage: "folder")
+                    }
+                } footer: { Text("life.tweaks.subtitle".loc) }
+            }
+            .navigationTitle("lc.tabView.tweaks".loc)
+        }.navigationViewStyle(StackNavigationViewStyle())
     }
 }

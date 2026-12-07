@@ -83,14 +83,6 @@ struct LCTweakMarketplace: View {
     }
     private var marketplaceHeader: some View {
         Section {
-            HStack(spacing: 16) {
-                Image(systemName: "shippingbox.fill").font(.largeTitle).foregroundStyle(.tint)
-                    .frame(width: 64, height: 64).background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("life.market.title".loc).font(.title2.bold())
-                    Text("life.market.subtitle".loc).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }.padding(.vertical, 8)
             Picker("life.market.title".loc, selection: $showSources) {
                 Text("life.market.browse".loc).tag(false)
                 Text("life.market.sources".loc).tag(true)

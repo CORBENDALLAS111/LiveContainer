@@ -20,6 +20,7 @@ struct LCMultitaskSettingView: View {
     @AppStorage("LCHideCollapsedDock", store: LCUtils.appGroupUserDefault) var hideCollapsedDock: Bool = false
     @AppStorage("LCRedirectURLToHost", store: LCUtils.appGroupUserDefault) var redirectURLToHost = false
     
+    @AppStorage("LifeWorkspaceLayout", store: LCUtils.appGroupUserDefault) private var workspaceLayout = UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0
     var body: some View {
         List {
             Section {
@@ -36,6 +37,15 @@ struct LCMultitaskSettingView: View {
                 }
                 
                 if multitaskMode == .virtualWindow {
+                    Picker("life.workspace.title".loc, selection: $workspaceLayout) {
+                        Text("life.workspace.free".loc).tag(0)
+                        Text("life.workspace.two".loc).tag(1)
+                        Text("life.workspace.three".loc).tag(2)
+                        Text("life.workspace.mainAside".loc).tag(3)
+                    }
+                    .onChange(of: workspaceLayout) { value in
+                        if #available(iOS 16.0, *) { MultitaskDockManager.shared.windowHostingView.arrangeWorkspace(value) }
+                    }
                     Toggle(isOn: $launchMultitaskMaximized) {
                         Text("lc.settings.launchMultitaskMaximized".loc)
                     }
