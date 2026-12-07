@@ -269,7 +269,7 @@ class AppInfoProvider {
         return calculateIconSize(for: dockWidth)
     }
 
-    public var keyWindow: UIWindow? {
+    @objc public var keyWindow: UIWindow? {
         if let window = windowHostingView.window { return window }
         return UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
             .filter { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
