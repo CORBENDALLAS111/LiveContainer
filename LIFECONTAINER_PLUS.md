@@ -10,6 +10,18 @@ The desktop title is centered independently of trailing controls. IPA is the fir
 
 Icon jiggle uses an isolated Core Animation layer. Folder placement/drop frames do not participate in that animation. Done commits placement immediately. During folder transitions the background accepts reversal taps while the Done control remains available.
 
+The desktop and folders share a reusable UIKit collection grid, stable diffable identities and pixel-aligned slots. Page swipes snap to the window width; vertical overflow remains scrollable. Native drag previews lift the icon; moving it enters editing, while a stationary context-menu hold does not. Holding a page edge advances after a dwell. Folder targets show a ring and haptic feedback; leaving a target cancels its pending folder action. New icons spring into place, and confirmed app removal uses the existing dust transition. Reduce Motion disables jiggle and insertion springs.
+
+SideStore has a 48-point launch target, an in-progress indicator and one retained launch model. Repeated taps during launch are ignored. Launch failures appear in an alert; an existing multitasking workspace opens SideStore there.
+
+## In-app workspace
+
+The December integration includes upstream LiveContainer main through `5e25b29094b47cce3112de078d5cf63ac363bb8d` (3.8.15), including its new signer, helper-process updates and iOS 27 hosting fixes.
+
+Enable virtual multitasking, then choose a layout in Settings → Multitask or the guest window's title menu: floating, two apps, three columns, or one main app beside two stacked apps. Up to three real guest scene views are placed inside LifeContainer+. Additional running windows remain accessible from the multitasking dock. Drag the divider to resize; double-tap it to reset the proportions. Narrow windows stack vertically, and resizing/rotation recalculates the panes without changing the saved app order.
+
+Guest scene resize requests are coalesced once per display interval instead of waiting for a quiet 50 ms debounce. Geometry is covered by platform-independent tests; Simulator desktop tests exercise production grid code with fixture apps. Concurrent guest execution, system gestures and sustained frame rate still require physical-device validation.
+
 ## Tweak repositories
 
 Tweaks → Tweak Marketplace accepts HTTPS flat Sileo/APT repositories (Packages, Packages.gz, Packages.xz and Packages.bz2). Index expansion and download sizes are bounded. Paid/authenticated store downloads, full Debian dependency resolution, APT release-signature verification and distributions with only dists/ indexes are not implemented. Users must trust their chosen HTTPS repository; SHA-256 verifies consistency with its index, not publisher authenticity.

@@ -24,6 +24,7 @@ struct LCHomeNativeGrid: UIViewControllerRepresentable {
     var begin: (String) -> Void
     var end: (String) -> Void
     var hover: (String, String, Bool) -> Void
+    var exitHover: () -> Void
     var drop: (String) -> Void
     var dropAtEnd: (Int) -> Void
     var frames: ([String: CGRect]) -> Void
@@ -137,6 +138,8 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
     private var liftPoint = CGPoint.zero
     private var activated = false
     private var lastHover: String?
+    private var edgeDirection = 0
+    private var edgePaging: Task<Void, Never>?
     private var lastSize = CGSize.zero
     private lazy var blankPress: UILongPressGestureRecognizer = {
         let gesture = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
@@ -182,7 +185,9 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
             ids = next.ids
             var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
             snapshot.appendSections([0]); snapshot.appendItems(ids)
-            dataSource.apply(snapshot, animatingDifferences: !next.reduceMotion && grid.window != nil)
+            dataSource.apply(snapshot, animatingDifferences: !next.reduceMotion && grid.window != nil) { [weak self] in
+                self?.publishFrames()
+            }
         }
         if relayout { layout.invalidateLayout() }
         if refresh || folderRefresh {
@@ -270,6 +275,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
         activeOwner = self; liftPoint = session.location(in: grid); activated = false
     }
     func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: UIDragSession) {
+        stopEdgePaging()
         if let id = activeID, activated { configuration?.end(id) }
         activeID = nil; activated = false; activeOwner = nil; lastHover = nil
         for case let cell as LCHomeGridCell in grid.visibleCells { cell.folderTarget(false, side: configuration?.side ?? 62) }
@@ -285,6 +291,8 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
     func collectionView(_ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession, withDestinationIndexPath destination: IndexPath?) -> UICollectionViewDropProposal {
         guard let source = session.items.first?.localObject as? String else { return UICollectionViewDropProposal(operation: .cancel) }
         let point = session.location(in: grid)
+        let visibleX = point.x - grid.contentOffset.x
+        updateEdgePaging(visibleX < 28 ? -1 : (visibleX > grid.bounds.width - 28 ? 1 : 0))
         if !activated, activeID == source, hypot(point.x - liftPoint.x, point.y - liftPoint.y) > 8 {
             activated = true; configuration?.begin(source)
         }
@@ -298,10 +306,44 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
                 UISelectionFeedbackGenerator().selectionChanged()
                 configuration?.hover(source, target, center)
             }
+        } else if lastHover != nil {
+            clearDropHover()
         }
         return UICollectionViewDropProposal(operation: .move, intent: .insertAtDestinationIndexPath)
     }
+    private func clearDropHover() {
+        lastHover = nil; configuration?.exitHover()
+        for case let cell as LCHomeGridCell in grid.visibleCells { cell.folderTarget(false, side: configuration?.side ?? 62) }
+    }
+    private func stopEdgePaging() { edgePaging?.cancel(); edgePaging = nil; edgeDirection = 0 }
+    private func updateEdgePaging(_ direction: Int) {
+        guard direction != edgeDirection else { return }
+        stopEdgePaging(); edgeDirection = direction
+        guard direction != 0 else { return }
+        edgePaging = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 650_000_000)
+                guard !Task.isCancelled, let self, self.grid.bounds.width > 0 else { return }
+                let width = self.grid.bounds.width
+                let current = Int((self.grid.contentOffset.x / width).rounded())
+                let last = max(0, (self.ids.count - 1) / (self.layout.columns * self.layout.rows))
+                let next = min(last, max(0, current + direction))
+                guard next != current else { return }
+                self.clearDropHover()
+                self.configuration?.page = next
+                self.grid.setContentOffset(CGPoint(x: CGFloat(next) * width, y: 0), animated: self.configuration?.reduceMotion != true)
+                UISelectionFeedbackGenerator().selectionChanged()
+            }
+        }
+    }
+    func collectionView(_ collectionView: UICollectionView, dropSessionDidExit session: UIDropSession) {
+        stopEdgePaging(); clearDropHover()
+    }
+    func collectionView(_ collectionView: UICollectionView, dropSessionDidEnd session: UIDropSession) {
+        stopEdgePaging(); clearDropHover()
+    }
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
+        stopEdgePaging()
         if let target = coordinator.destinationIndexPath.flatMap({ dataSource.itemIdentifier(for: $0) }) {
             configuration?.drop(target)
         } else {

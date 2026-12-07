@@ -294,6 +294,7 @@ struct LCHomeScreenView: View {
             begin: { id in startEditing(); dragOrigin = layout; draggedID = id; reorderTarget = nil; clearHover() },
             end: { id in if draggedID == id { cancelDrag() } },
             hover: { source, target, center in hover(source: source, target: target, center: center, container: container) },
+            exitHover: clearHover,
             drop: { target in completeDrop(target: target, container: container) },
             dropAtEnd: { index in dropAtPageEnd(index, perPage: capacity, folder: container) },
             frames: { value in if container == nil && folderID == nil && folderFrames != value { folderFrames = value } })

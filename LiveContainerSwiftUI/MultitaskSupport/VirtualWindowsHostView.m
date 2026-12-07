@@ -104,9 +104,10 @@
 }
 - (void)resizeSplit:(UIPanGestureRecognizer *)gesture {
     CGPoint delta = [gesture translationInView:self]; [gesture setTranslation:CGPointZero inView:self];
-    BOOL vertical = self.bounds.size.width < 600;
-    BOOL stacked = gesture.view.tag == 1 && (_workspaceMode == 3 || self.bounds.size.width < 900);
-    CGFloat change = (vertical || stacked) ? delta.y / MAX(1, self.bounds.size.height) : delta.x / MAX(1, self.bounds.size.width);
+    // Use the rendered divider axis, including safe areas and compact windows.
+    BOOL horizontal = gesture.view.bounds.size.width > gesture.view.bounds.size.height;
+    CGRect area = CGRectInset(UIEdgeInsetsInsetRect(self.bounds, self.safeAreaInsets), 10, 10);
+    CGFloat change = horizontal ? delta.y / MAX(1, area.size.height) : delta.x / MAX(1, area.size.width);
     if (gesture.view.tag == 0) _fraction = MAX(0.28, MIN(0.72, _fraction + change));
     else _secondaryFraction = MAX(0.28, MIN(0.72, _secondaryFraction + change));
     [self setNeedsLayout];
@@ -115,7 +116,12 @@
         [NSUserDefaults.lcSharedDefaults setDouble:_secondaryFraction forKey:@"LifeWorkspaceSecondary"];
     }
 }
-- (void)resetSplit:(UITapGestureRecognizer *)gesture { _fraction = _secondaryFraction = 0.5; [self arrangeWorkspace:_workspaceMode]; }
+- (void)resetSplit:(UITapGestureRecognizer *)gesture {
+    _fraction = _secondaryFraction = 0.5;
+    [NSUserDefaults.lcSharedDefaults setDouble:_fraction forKey:@"LifeWorkspaceFraction"];
+    [NSUserDefaults.lcSharedDefaults setDouble:_secondaryFraction forKey:@"LifeWorkspaceSecondary"];
+    [self arrangeWorkspace:_workspaceMode];
+}
 - (BOOL)handleStatusBarTapAction:(UIAction *)action {
     if (!self.shouldForwardTapAction) return NO;
     DecoratedAppSceneViewController *front = [self windows].lastObject;
