@@ -307,12 +307,9 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
             trace("activate")
             activated = true; configuration?.begin(source)
         }
-        // UIKit's proposed destination is an insertion gap, not necessarily the
-        // icon under the finger. Use physical hit testing for slot/folder intent.
-        if let hit = grid.indexPathForItem(at: point), let target = dataSource.itemIdentifier(for: hit), target != source,
-           let frame = layout.layoutAttributesForItem(at: hit)?.frame {
-            let side = configuration?.side ?? 62
-            let center = abs(point.x - frame.midX) < side * 0.25 && point.y > frame.minY + 4 && point.y < frame.minY + side
+        if let destination, let target = dataSource.itemIdentifier(for: destination), target != source,
+           let frame = layout.layoutAttributesForItem(at: destination)?.frame {
+            let center = abs(point.x - frame.midX) < (configuration?.side ?? 62) * 0.25 && point.y < frame.minY + (configuration?.side ?? 62)
             let key = target + (center ? ":folder" : ":move")
             if key != lastHover {
                 lastHover = key
@@ -360,16 +357,13 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
     func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
         trace("drop:\(coordinator.destinationIndexPath?.item ?? -1)")
         stopEdgePaging()
-        let hit = grid.indexPathForItem(at: coordinator.session.location(in: grid))
-        if let target = hit.flatMap({ dataSource.itemIdentifier(for: $0) }) {
+        if let target = coordinator.destinationIndexPath.flatMap({ dataSource.itemIdentifier(for: $0) }) {
             configuration?.drop(target)
         } else {
             configuration?.dropAtEnd(Int((grid.contentOffset.x / max(1, grid.bounds.width)).rounded()))
         }
-        for item in coordinator.items {
-            if let source = item.dragItem.localObject as? String, let destination = dataSource.indexPath(for: source) {
-                coordinator.drop(item.dragItem, toItemAt: destination)
-            }
+        if let destination = coordinator.destinationIndexPath {
+            for item in coordinator.items { coordinator.drop(item.dragItem, toItemAt: destination) }
         }
         activeID = nil; activated = false; lastHover = nil
         for case let cell as LCHomeGridCell in grid.visibleCells { cell.folderTarget(false, side: configuration?.side ?? 62) }
