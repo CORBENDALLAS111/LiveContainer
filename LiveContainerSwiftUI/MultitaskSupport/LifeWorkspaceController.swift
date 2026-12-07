@@ -85,6 +85,11 @@ final class LifeWorkspaceController: NSObject, ObservableObject {
 
     func open(_ workspace: LCWorkspace, apps: [LCAppModel], delegate: LCAppModelDelegate) async {
         guard UIDevice.current.userInterfaceIdiom == .pad, workspace.isValid, opening == nil else { return }
+        guard UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .flatMap(\.windows).contains(where: \.isKeyWindow) else {
+            errorMessage = "life.workspace.launchUnavailable".loc
+            return
+        }
         let host = MultitaskDockManager.shared.windowHostingView
         opening = workspace.id
         errorMessage = nil
@@ -125,6 +130,7 @@ final class LifeWorkspaceController: NSObject, ObservableObject {
                         throw "life.workspace.launchUnavailable".loc
                     }
                     resolved.panes[index].container = app.uiSelectedContainer?.folderName
+                    if let container = resolved.panes[index].container { host.updateSavedWorkspaceContainer(container, at: index) }
                 }
                 started += 1
                 host.revealSavedWorkspace()

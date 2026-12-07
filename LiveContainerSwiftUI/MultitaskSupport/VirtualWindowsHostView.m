@@ -160,7 +160,22 @@
 - (void)prepareWorkspaceGuestView:(UIView *)view {
     if (self.openingWorkspace) { view.hidden = YES; view.alpha = 0; }
 }
-- (void)workspaceWindowsChanged { [self setNeedsLayout]; }
+- (void)updateSavedWorkspaceContainer:(NSString *)container atIndex:(NSInteger)index {
+    if (index < 0 || index >= self.savedPanes.count) return;
+    NSMutableArray *panes = self.savedPanes.mutableCopy;
+    NSMutableDictionary *pane = [panes[index] mutableCopy];
+    pane[@"container"] = container;
+    panes[index] = pane;
+    self.savedPanes = panes;
+}
+- (void)showWorkspaceDesktop {
+    if (self.openingWorkspace) return;
+    [self rememberWorkspace];
+    NSArray<DecoratedAppSceneViewController *> *windows = [self windows];
+    self.savedPanes = nil;
+    for (DecoratedAppSceneViewController *vc in windows) [vc minimizeWindow];
+}
+- (void)workspaceWindowsChanged { [self animateWorkspaceLayout]; }
 - (void)workspaceGuestDidClose:(NSString *)container {
     if (container) [self.windowOrder removeObject:container];
     if (self.openingWorkspace) { [self setNeedsLayout]; return; }
@@ -189,6 +204,7 @@
         self.applyingLayout = NO; return;
     }
     NSInteger maximum = _workspaceMode == 1 ? 2 : 3;
+    if (windows.count == 0 && !self.openingWorkspace) { self.applyingLayout = NO; return; }
     // Extra processes remain alive in the app switcher; only up to three are on stage.
     if (!self.savedPanes && windows.count > maximum) {
         for (NSInteger i = 0; i < windows.count - maximum; i++) ((DecoratedAppSceneViewController *)windows[i]).view.hidden = YES;
@@ -209,10 +225,8 @@
             if (entering) {
                 vc.view.hidden = NO;
                 vc.view.alpha = 0;
-                vc.view.transform = UIAccessibilityIsReduceMotionEnabled() ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.96, 0.96);
                 [UIView animateWithDuration:0.23 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:^{
                     vc.view.alpha = 1;
-                    vc.view.transform = CGAffineTransformIdentity;
                 } completion:nil];
             }
         }

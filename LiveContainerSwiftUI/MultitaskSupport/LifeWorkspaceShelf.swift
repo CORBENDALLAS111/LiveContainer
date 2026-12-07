@@ -102,13 +102,26 @@ private struct LifeWorkspaceEditor: View {
                 }
                 Section("life.workspace.panes".loc) {
                     ForEach(0..<appCount, id: \.self) { index in
-                        Picker("life.workspace.pane %d".localizeWithFormat(index + 1), selection: paneBinding(index)) {
-                            Text("life.workspace.chooseApp".loc).tag("")
-                            if let existing = pane(at: index), !apps.contains(where: { $0.appInfo.relativeBundlePath == existing.bundle }), !existing.bundle.isEmpty {
-                                Text(existing.bundle).tag(existing.bundle)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Picker("life.workspace.pane %d".localizeWithFormat(index + 1), selection: paneBinding(index)) {
+                                Text("life.workspace.chooseApp".loc).tag("")
+                                if let existing = pane(at: index), !apps.contains(where: { $0.appInfo.relativeBundlePath == existing.bundle }), !existing.bundle.isEmpty {
+                                    Text(existing.bundle).tag(existing.bundle)
+                                }
+                                ForEach(apps, id: \.self) { app in
+                                    if let path = app.appInfo.relativeBundlePath { Text(app.displayName).tag(path) }
+                                }
                             }
-                            ForEach(apps, id: \.self) { app in
-                                if let path = app.appInfo.relativeBundlePath { Text(app.displayName).tag(path) }
+                            if let pane = pane(at: index), let app = apps.first(where: { $0.appInfo.relativeBundlePath == pane.bundle }), !app.uiContainers.isEmpty {
+                                Picker("life.workspace.data".loc, selection: containerBinding(index)) {
+                                    Text("life.workspace.defaultData".loc).tag("")
+                                    if let container = pane.container, !app.uiContainers.contains(where: { $0.folderName == container }) {
+                                        Text("life.workspace.missingData".loc).tag(container)
+                                    }
+                                    ForEach(app.uiContainers, id: \.folderName) { container in
+                                        Text(container.name).tag(container.folderName)
+                                    }
+                                }.font(.subheadline)
                             }
                         }
                     }
@@ -167,6 +180,13 @@ private struct LifeWorkspaceEditor: View {
             while workspace.panes.count <= index { workspace.panes.append(.init(bundle: "", container: nil)) }
             let app = apps.first { $0.appInfo.relativeBundlePath == value }
             workspace.panes[index] = .init(bundle: value, container: app?.uiSelectedContainer?.folderName)
+        })
+    }
+
+    private func containerBinding(_ index: Int) -> Binding<String> {
+        Binding(get: { pane(at: index)?.container ?? "" }, set: { value in
+            guard workspace.panes.indices.contains(index) else { return }
+            workspace.panes[index].container = value.isEmpty ? nil : value
         })
     }
 }

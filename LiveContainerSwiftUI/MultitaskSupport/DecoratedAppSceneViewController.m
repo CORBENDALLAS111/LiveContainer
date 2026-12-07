@@ -71,6 +71,11 @@
             NSMutableArray *actions = menuItems.mutableCopy;
             VirtualWindowsHostView *host = MultitaskDockManager.shared.windowHostingView;
             NSDictionary *snapshot = [host workspaceSnapshot];
+            if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+                [actions insertObject:[UIAction actionWithTitle:@"life.workspace.desktop".loc image:[UIImage systemImageNamed:@"square.grid.3x3"] identifier:nil handler:^(__kindof UIAction *action) {
+                    [host showWorkspaceDesktop];
+                }] atIndex:0];
+            }
             if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad && snapshot.count) {
                 [actions insertObject:[UIAction actionWithTitle:@"life.workspace.saveCurrent".loc image:[UIImage systemImageNamed:@"bookmark"] identifier:nil handler:^(__kindof UIAction *action) {
                     [LifeWorkspaceController promptToSaveSnapshot:snapshot from:weakSelf];
@@ -288,15 +293,15 @@
 
 - (void)minimizeWindow {
     if (self.view.hidden) return;
-    [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{
+    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0.14 : 0.24 delay:0 options:UIViewAnimationOptionBeginFromCurrentState|UIViewAnimationOptionAllowUserInteraction animations:^{
         self.view.alpha = 0;
-        self.view.transform = CGAffineTransformMakeScale(0.1, 0.1);
+        if (!UIAccessibilityIsReduceMotionEnabled()) self.view.transform = CGAffineTransformMakeScale(0.94, 0.94);
     } completion:^(BOOL finished) {
         if (!finished) return;
         self.view.hidden = YES;
-        [MultitaskDockManager.shared.windowHostingView workspaceWindowsChanged];
         self.view.transform = CGAffineTransformIdentity;
         [self.view.superview sendSubviewToBack:self.view];
+        [MultitaskDockManager.shared.windowHostingView workspaceWindowsChanged];
     }];
 }
 

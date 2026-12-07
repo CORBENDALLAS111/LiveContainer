@@ -19,6 +19,8 @@ API_AVAILABLE(ios(16.0))
 - (void)finishSavedWorkspace;
 - (void)revealSavedWorkspace;
 - (void)prepareWorkspaceGuestView:(UIView *)view;
+- (void)showWorkspaceDesktop;
+- (void)updateSavedWorkspaceContainer:(NSString *)container atIndex:(NSInteger)index NS_SWIFT_NAME(updateSavedWorkspaceContainer(_:at:));
 - (BOOL)containsWorkspaceWindowForBundle:(NSString *)bundle container:(nullable NSString *)container NS_SWIFT_NAME(containsWorkspaceWindow(bundle:container:));
 - (void)rememberWorkspace;
 - (BOOL)handleStatusBarTapAction:(UIAction *)action;

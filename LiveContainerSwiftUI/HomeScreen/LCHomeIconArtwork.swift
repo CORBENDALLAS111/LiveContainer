@@ -87,20 +87,23 @@ enum LCHomeDustAnimator {
         return Snapshot(image: image, frame: view.convert(view.bounds, to: window), window: window)
     }
     static func dissolve(_ snapshot: Snapshot, hiding source: UIView) async {
+        let duration = startDissolve(snapshot, hiding: source)
+        try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+    }
+
+    @discardableResult
+    static func startDissolve(_ snapshot: Snapshot, hiding source: UIView) -> TimeInterval {
         let overlay = UIView(frame: snapshot.frame)
         overlay.isUserInteractionEnabled = false
         overlay.accessibilityElementsHidden = true
         snapshot.window.addSubview(overlay)
         source.alpha = 0
-        defer { overlay.removeFromSuperview() }
         if UIAccessibility.isReduceMotionEnabled {
             let image = UIImageView(frame: overlay.bounds)
             image.image = UIImage(cgImage: snapshot.image)
             overlay.addSubview(image)
-            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-                UIView.animate(withDuration: 0.18, animations: { overlay.alpha = 0 }) { _ in continuation.resume() }
-            }
-            return
+            UIView.animate(withDuration: 0.18, animations: { overlay.alpha = 0 }) { _ in overlay.removeFromSuperview() }
+            return 0.18
         }
         let columns = 14, rows = 16
         let width = overlay.bounds.width / CGFloat(columns), height = overlay.bounds.height / CGFloat(rows)
@@ -130,7 +133,8 @@ enum LCHomeDustAnimator {
             }
         }
         CATransaction.commit()
-        try? await Task.sleep(nanoseconds: 720_000_000)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65) { overlay.removeFromSuperview() }
+        return 0.65
     }
 }
 

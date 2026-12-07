@@ -81,6 +81,28 @@ private final class LCHomeGridCell: UICollectionViewCell {
     var host: UIHostingController<AnyView>?
     var itemID = ""
     private let ring = CALayer()
+
+    func animateInsertion(side: CGFloat, delay: TimeInterval) {
+        let halo = CAShapeLayer()
+        halo.name = "lifecontainer.insertHalo"
+        let square = CGRect(x: (bounds.width - side) / 2, y: 0, width: side, height: side)
+        halo.frame = square
+        halo.path = UIBezierPath(roundedRect: halo.bounds, cornerRadius: side * 0.235).cgPath
+        halo.strokeColor = tintColor.withAlphaComponent(0.55).cgColor
+        halo.fillColor = UIColor.clear.cgColor
+        halo.lineWidth = 1.5
+        halo.opacity = 0
+        layer.addSublayer(halo)
+        let pulse = CAAnimationGroup()
+        let expand = CABasicAnimation(keyPath: "transform.scale"); expand.fromValue = 0.8; expand.toValue = 1.2
+        let fade = CAKeyframeAnimation(keyPath: "opacity"); fade.values = [0, 0.65, 0]; fade.keyTimes = [0, 0.25, 1]
+        pulse.animations = [expand, fade]
+        pulse.duration = 0.43
+        pulse.beginTime = halo.convertTime(CACurrentMediaTime(), from: nil) + delay
+        pulse.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        halo.add(pulse, forKey: "lifecontainer.insertHalo")
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay + 0.44) { halo.removeFromSuperlayer() }
+    }
     func folderTarget(_ active: Bool, side: CGFloat) {
         if ring.superlayer == nil { contentView.layer.addSublayer(ring) }
         ring.frame = CGRect(x: (bounds.width - side) / 2 - 4, y: -4, width: side + 8, height: side + 8)
@@ -118,6 +140,8 @@ private final class LCHomeGridCell: UICollectionViewCell {
     }
     override func prepareForReuse() {
         super.prepareForReuse()
+        layer.sublayers?.filter { $0.name == "lifecontainer.insertHalo" }.forEach { $0.removeFromSuperlayer() }
+        contentView.transform = .identity
         jiggle(false); ring.opacity = 0; alpha = 1; contentView.alpha = 1; transform = .identity
     }
     deinit { host?.willMove(toParent: nil); host?.view.removeFromSuperview(); host?.removeFromParent() }
@@ -189,7 +213,7 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
         layout.spacing = next.spacing; layout.inset = next.inset; layout.topInset = next.topInset
         grid.isUserInteractionEnabled = next.enabled
         if ids != next.ids {
-            inserted = Set(next.ids).subtracting(ids)
+            inserted = ids.isEmpty ? [] : Set(next.ids).subtracting(ids)
             ids = next.ids
             var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
             snapshot.appendSections([0]); snapshot.appendItems(ids)
@@ -246,10 +270,13 @@ final class LCHomeGridController: UIViewController, UICollectionViewDelegate, UI
         guard let cell = cell as? LCHomeGridCell, let config = configuration else { return }
         cell.jiggle(config.editing && !config.reduceMotion && activeID != cell.itemID)
         if inserted.remove(cell.itemID) != nil && !config.reduceMotion {
-            cell.alpha = 0; cell.transform = CGAffineTransform(translationX: 0, y: 14).scaledBy(x: 0.72, y: 0.72)
-            UIView.animate(withDuration: 0.48, delay: Double(indexPath.item % layout.columns) * 0.025,
+            let delay = Double(indexPath.item % layout.columns) * 0.02
+            cell.animateInsertion(side: config.side, delay: delay)
+            cell.contentView.alpha = 0
+            cell.contentView.transform = CGAffineTransform(translationX: 0, y: 8).scaledBy(x: 0.78, y: 0.78)
+            UIView.animate(withDuration: 0.42, delay: delay,
                            usingSpringWithDamping: 0.76, initialSpringVelocity: 0.25, options: [.allowUserInteraction, .beginFromCurrentState]) {
-                cell.alpha = 1; cell.transform = .identity
+                cell.contentView.alpha = 1; cell.contentView.transform = .identity
             }
         }
     }

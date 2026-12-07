@@ -1,6 +1,10 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "life.workspace.data" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"App Data"}},"ru":{"stringUnit":{"state":"translated","value":"Данные приложения"}}}},
+    "life.workspace.defaultData" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Current Container"}},"ru":{"stringUnit":{"state":"translated","value":"Текущий контейнер"}}}},
+    "life.workspace.missingData" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Container Removed"}},"ru":{"stringUnit":{"state":"translated","value":"Контейнер удалён"}}}},
+    "life.workspace.desktop" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Show Home Screen"}},"ru":{"stringUnit":{"state":"translated","value":"Показать рабочий стол"}}}},
     "life.workspace.editor" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Workspaces"}},"ru":{"stringUnit":{"state":"translated","value":"Рабочие пространства"}}}},
     "life.workspace.new" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"New Workspace"}},"ru":{"stringUnit":{"state":"translated","value":"Новое пространство"}}}},
     "life.workspace.saveCurrent" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Save Current Workspace"}},"ru":{"stringUnit":{"state":"translated","value":"Сохранить текущую раскладку"}}}},
