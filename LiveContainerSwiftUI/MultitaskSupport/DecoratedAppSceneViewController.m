@@ -281,7 +281,8 @@
     if([_appSceneVC isAppRunning]) {
         [_appSceneVC terminate];
     } else {
-        [self appSceneVCAppDidExit:self.appSceneVC];
+        if (_appSceneVC) [_appSceneVC appTerminationCleanUp];
+        else [self appSceneVCAppDidExit:nil];
     }
 }
 
@@ -386,7 +387,7 @@
             [self willMoveToParentViewController:nil];
             [self.view removeFromSuperview];
             [self removeFromParentViewController];
-            [dock.windowHostingView workspaceGuestDidClose:vc.dataUUID];
+            [dock.windowHostingView workspaceGuestDidClose:self.dataUUID];
         }];
         
         if(skipTerminationScreen) {

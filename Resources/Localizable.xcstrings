@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "life.workspace.launchTimeout" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"The app took too long to start. Open the workspace again to retry."}},"ru":{"stringUnit":{"state":"translated","value":"Приложение не успело запуститься. Откройте пространство ещё раз, чтобы повторить запуск."}}}},
+    "Open Workspace" : {"extractionState":"manual","localizations":{"ru":{"stringUnit":{"state":"translated","value":"Открыть пространство"}}}},
+    "Workspace" : {"extractionState":"manual","localizations":{"ru":{"stringUnit":{"state":"translated","value":"Рабочее пространство"}}}},
     "life.workspace.data" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"App Data"}},"ru":{"stringUnit":{"state":"translated","value":"Данные приложения"}}}},
     "life.workspace.defaultData" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Current Container"}},"ru":{"stringUnit":{"state":"translated","value":"Текущий контейнер"}}}},
     "life.workspace.missingData" : {"extractionState":"manual","localizations":{"en":{"stringUnit":{"state":"translated","value":"Container Removed"}},"ru":{"stringUnit":{"state":"translated","value":"Контейнер удалён"}}}},

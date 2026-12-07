@@ -107,6 +107,10 @@
         [weakSelf appTerminationCleanUp];
     }];
     [_extension beginExtensionRequestWithInputItems:@[item] completion:^(NSUUID *identifier) {
+        if (self.isAppTerminationCleanUpCalled) {
+            if (identifier) [self.extension _kill:SIGTERM];
+            return;
+        }
         if(identifier) {
             [MultitaskManager registerMultitaskContainerWithContainer:self.dataUUID];
             self.identifier = identifier;

@@ -96,11 +96,23 @@
             [rootVC.view addSubview:dock.windowHostingView];
         }
         DecoratedAppSceneViewController *launcherView = [[DecoratedAppSceneViewController alloc] initWindowName:displayName bundleId:bundleId dataUUID:dataUUID rootVC:rootVC];
-        [dock.windowHostingView prepareWorkspaceGuestView:launcherView.view];
+        if (forceVirtual) [dock.windowHostingView prepareWorkspaceGuestView:launcherView.view];
+        else [dock.windowHostingView activateWorkspaceWindow:launcherView.view];
         // Wire PID callback
         launcherView.pidAvailableHandler = completionHandler;
         launcherView.view.autoresizingMask = UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleBottomMargin;
         launcherView.view.center = rootVC.view.center;
+        if (forceVirtual) {
+            __weak DecoratedAppSceneViewController *weakLauncher = launcherView;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 20 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                DecoratedAppSceneViewController *pending = weakLauncher;
+                void (^callback)(NSNumber *, NSError *) = pending.pidAvailableHandler;
+                if (!callback) return;
+                pending.pidAvailableHandler = nil;
+                callback(nil, [NSError errorWithDomain:@"LifeContainer" code:4 userInfo:@{NSLocalizedDescriptionKey: @"life.workspace.launchTimeout".loc}]);
+                [pending closeWindow];
+            });
+        }
     });
 }
 
